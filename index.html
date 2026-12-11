@@ -230,30 +230,30 @@
                 </div>
               </div>
 
-              <!-- Trouble Areas (including '등') -->
-              <div>
-                <span class="block text-xs font-semibold text-charcoal-700 mb-1.5">주요 발생 부위</span>
+              <!-- Trouble Areas (including '등' + Custom List Editor) -->
+              <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold text-charcoal-700">주요 발생 부위</span>
+                  <button type="button" onclick="toggleAreaEditor()" id="toggle-area-editor-btn" class="px-2 py-0.5 rounded-md bg-rosebeige-200/70 hover:bg-rosebeige-200 text-charcoal-700 text-[10px] font-medium transition">
+                    리스트 수정
+                  </button>
+                </div>
+
+                <!-- Inline Trouble Area List Editor -->
+                <div id="area-list-editor" class="hidden p-2.5 rounded-xl bg-white border border-rosebeige-200 space-y-2">
+                  <div class="flex items-center gap-1.5">
+                    <input type="text" id="new-area-label" placeholder="추가할 부위명 (예: 목, 가슴, 관자놀이)" class="flex-1 min-w-[130px] px-2.5 py-1 rounded-lg border border-ivory-300 text-xs focus:outline-none focus:border-rosebeige-500" />
+                    <button type="button" onclick="addCustomAreaItem()" class="px-2.5 py-1 rounded-lg bg-rosebeige-500 hover:bg-rosebeige-600 text-white text-[11px] font-semibold transition">
+                      추가
+                    </button>
+                  </div>
+                  <div id="area-editor-tags" class="flex flex-wrap gap-1 pt-1 border-t border-ivory-100">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+
                 <div class="flex flex-wrap gap-1.5" id="skin-areas-group">
-                  <label class="cursor-pointer">
-                    <input type="checkbox" value="턱선/입주변" class="peer hidden" checked />
-                    <span class="inline-block px-2.5 py-1 rounded-lg text-xs border border-ivory-300 bg-white peer-checked:bg-rosebeige-500 peer-checked:text-white peer-checked:border-rosebeige-500 transition">턱선/입주변</span>
-                  </label>
-                  <label class="cursor-pointer">
-                    <input type="checkbox" value="볼/광대" class="peer hidden" />
-                    <span class="inline-block px-2.5 py-1 rounded-lg text-xs border border-ivory-300 bg-white peer-checked:bg-rosebeige-500 peer-checked:text-white peer-checked:border-rosebeige-500 transition">볼/광대</span>
-                  </label>
-                  <label class="cursor-pointer">
-                    <input type="checkbox" value="이마/미간" class="peer hidden" />
-                    <span class="inline-block px-2.5 py-1 rounded-lg text-xs border border-ivory-300 bg-white peer-checked:bg-rosebeige-500 peer-checked:text-white peer-checked:border-rosebeige-500 transition">이마/미간</span>
-                  </label>
-                  <label class="cursor-pointer">
-                    <input type="checkbox" value="등" class="peer hidden" />
-                    <span class="inline-block px-2.5 py-1 rounded-lg text-xs border border-ivory-300 bg-white peer-checked:bg-rosebeige-500 peer-checked:text-white peer-checked:border-rosebeige-500 transition">등</span>
-                  </label>
-                  <label class="cursor-pointer">
-                    <input type="checkbox" value="없음" class="peer hidden" />
-                    <span class="inline-block px-2.5 py-1 rounded-lg text-xs border border-ivory-300 bg-white peer-checked:bg-sage-500 peer-checked:text-white peer-checked:border-sage-500 transition">없음</span>
-                  </label>
+                  <!-- Populated dynamically via JS -->
                 </div>
               </div>
             </div>
@@ -294,12 +294,8 @@
 
                 <!-- Inline Food List Editor (Add / Remove persistent custom items) -->
                 <div id="food-list-editor" class="hidden p-2.5 rounded-xl bg-white border border-ivory-300 space-y-2">
-                  <div class="flex flex-wrap items-center gap-1.5">
+                  <div class="flex items-center gap-1.5">
                     <input type="text" id="new-food-label" placeholder="추가할 식품명 (예: 새우, 토마토)" class="flex-1 min-w-[130px] px-2.5 py-1 rounded-lg border border-ivory-300 text-xs focus:outline-none focus:border-sage-500" />
-                    <label class="flex items-center gap-1 text-[11px] text-charcoal-700 px-1.5 cursor-pointer select-none">
-                      <input type="checkbox" id="new-food-igg4" class="rounded text-rosebeige-500" />
-                      <span>IgG4 반응</span>
-                    </label>
                     <button type="button" onclick="addCustomFoodItem()" class="px-2.5 py-1 rounded-lg bg-sage-500 hover:bg-sage-600 text-white text-[11px] font-semibold transition">
                       추가
                     </button>
@@ -753,6 +749,7 @@
       LABS: 'yoonji_pcos_labs_v3',
       PERIODS: 'yoonji_pcos_periods_v3',
       FOODS: 'yoonji_pcos_foods_v3',
+      AREAS: 'yoonji_pcos_areas_v3',
       SLEEP_PENDING: 'yoonji_pcos_sleep_pending_v3'
     };
 
@@ -784,6 +781,8 @@
       }
     };
 
+    const DEFAULT_SKIN_AREAS = ['턱선/입주변', '볼/광대', '이마/미간', '등', '없음'];
+
     const DEFAULT_TRIGGER_FOODS = [
       { id: 'egg_white', label: '계란 흰자', isIgG4: true },
       { id: 'egg_yolk', label: '계란 노른자', isIgG4: true },
@@ -812,6 +811,7 @@
     let labResults = [];
     let periodCycles = [];
     let triggerFoods = [];
+    let skinAreasList = [];
 
     let currentSkinPhotos = [];
     let currentClinicalSummary = { iga: 0, gags: 0, ei: null, lesions: 0 };
@@ -840,13 +840,16 @@
         const savedLabs = safeStorage.getItem(STORAGE_KEYS.LABS);
         const savedPeriods = safeStorage.getItem(STORAGE_KEYS.PERIODS);
         const savedFoods = safeStorage.getItem(STORAGE_KEYS.FOODS);
+        const savedAreas = safeStorage.getItem(STORAGE_KEYS.AREAS);
 
         triggerFoods = savedFoods ? JSON.parse(savedFoods) : [...DEFAULT_TRIGGER_FOODS];
+        skinAreasList = savedAreas ? JSON.parse(savedAreas) : [...DEFAULT_SKIN_AREAS];
         dailyLogs = savedDaily ? JSON.parse(savedDaily) : [];
         labResults = savedLabs ? JSON.parse(savedLabs) : [];
         periodCycles = savedPeriods ? JSON.parse(savedPeriods) : [];
       } catch (e) {
         triggerFoods = [...DEFAULT_TRIGGER_FOODS];
+        skinAreasList = [...DEFAULT_SKIN_AREAS];
         dailyLogs = [];
         labResults = [];
         periodCycles = [];
@@ -874,6 +877,7 @@
       safeStorage.setItem(STORAGE_KEYS.LABS, JSON.stringify(labResults));
       safeStorage.setItem(STORAGE_KEYS.PERIODS, JSON.stringify(periodCycles));
       safeStorage.setItem(STORAGE_KEYS.FOODS, JSON.stringify(triggerFoods));
+      safeStorage.setItem(STORAGE_KEYS.AREAS, JSON.stringify(skinAreasList));
     }
 
     function diffDays(dateStrA, dateStrB) {
@@ -965,11 +969,84 @@
     }
 
     function renderAll() {
+      renderAreaCheckboxes();
       renderFoodCheckboxes();
       renderDailyTimeline();
       renderDashboard();
       renderAnalytics();
       renderLabs();
+    }
+
+    // =========================================================
+    // SKIN TROUBLE AREAS LIST & CUSTOM EDITOR
+    // =========================================================
+    function renderAreaCheckboxes(checkedAreas = ['턱선/입주변']) {
+      const group = document.getElementById('skin-areas-group');
+      if (!group) return;
+
+      group.innerHTML = skinAreasList.map(area => {
+        const isChecked = checkedAreas.includes(area) ? 'checked' : '';
+        const activeClass = area === '없음'
+          ? 'peer-checked:bg-sage-500 peer-checked:text-white peer-checked:border-sage-500'
+          : 'peer-checked:bg-rosebeige-500 peer-checked:text-white peer-checked:border-rosebeige-500';
+        return `
+          <label class="cursor-pointer">
+            <input type="checkbox" value="${area}" ${isChecked} class="peer hidden" />
+            <span class="inline-block px-2.5 py-1 rounded-lg text-xs border border-ivory-300 bg-white text-charcoal-800 ${activeClass} transition">${area}</span>
+          </label>
+        `;
+      }).join('');
+
+      renderAreaEditorTags();
+    }
+
+    function toggleAreaEditor() {
+      const editor = document.getElementById('area-list-editor');
+      editor.classList.toggle('hidden');
+      renderAreaEditorTags();
+    }
+
+    function renderAreaEditorTags() {
+      const container = document.getElementById('area-editor-tags');
+      if (!container) return;
+      container.innerHTML = skinAreasList.map(area => `
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-ivory-100 text-[11px] text-charcoal-800">
+          ${area}
+          ${area !== '없음' ? `<button type="button" onclick="removeCustomAreaItem('${area.replace(/'/g, "\\'")}')" class="text-rosebeige-600 hover:text-charcoal-900 font-bold ml-0.5">✕</button>` : ''}
+        </span>
+      `).join('');
+    }
+
+    function addCustomAreaItem() {
+      const input = document.getElementById('new-area-label');
+      const label = input.value.trim();
+      if (!label) return;
+      if (skinAreasList.includes(label)) {
+        showToast('이미 등록된 부위입니다.', 'error');
+        return;
+      }
+
+      const currentlyChecked = Array.from(document.querySelectorAll('#skin-areas-group input[type="checkbox"]:checked')).map(cb => cb.value);
+      const noneIdx = skinAreasList.indexOf('없음');
+      if (noneIdx >= 0) skinAreasList.splice(noneIdx, 0, label);
+      else skinAreasList.push(label);
+
+      safeStorage.setItem(STORAGE_KEYS.AREAS, JSON.stringify(skinAreasList));
+      input.value = '';
+      renderAreaCheckboxes(currentlyChecked);
+      renderSkinPhotosGrid();
+      showToast(`'${label}' 부위가 추가되었습니다.`);
+    }
+
+    function removeCustomAreaItem(areaLabel) {
+      const currentlyChecked = Array.from(document.querySelectorAll('#skin-areas-group input[type="checkbox"]:checked'))
+        .map(cb => cb.value)
+        .filter(val => val !== areaLabel);
+      skinAreasList = skinAreasList.filter(a => a !== areaLabel);
+      safeStorage.setItem(STORAGE_KEYS.AREAS, JSON.stringify(skinAreasList));
+      renderAreaCheckboxes(currentlyChecked);
+      renderSkinPhotosGrid();
+      showToast(`'${areaLabel}' 부위가 삭제되었습니다.`);
     }
 
     // =========================================================
@@ -1157,7 +1234,8 @@
       }
 
       box.classList.remove('hidden');
-      const areas = ['턱선/입주변', '볼/광대', '이마/미간', '코', '등'];
+      const areas = skinAreasList.filter(a => a !== '없음');
+      if (!areas.includes('코')) areas.push('코');
 
       grid.innerHTML = currentSkinPhotos.map(p => `
         <div class="rounded-xl bg-white border border-rosebeige-200 p-1.5 space-y-1.5 relative">
@@ -1276,17 +1354,15 @@
 
     function addCustomFoodItem() {
       const input = document.getElementById('new-food-label');
-      const isIgG4 = document.getElementById('new-food-igg4').checked;
       const label = input.value.trim();
       if (!label) return;
 
       const currentlyChecked = Array.from(document.querySelectorAll('input[name="trigger-food"]:checked')).map(cb => cb.value);
       const id = 'food-' + Date.now();
-      triggerFoods.push({ id, label, isIgG4 });
+      triggerFoods.push({ id, label, isIgG4: false });
       safeStorage.setItem(STORAGE_KEYS.FOODS, JSON.stringify(triggerFoods));
 
       input.value = '';
-      document.getElementById('new-food-igg4').checked = false;
       renderFoodCheckboxes(currentlyChecked);
       showToast(`'${label}' 항목이 식품 리스트에 추가되었습니다.`);
     }
@@ -1392,6 +1468,7 @@
       document.querySelectorAll('#skin-areas-group input[type="checkbox"]').forEach(cb => {
         cb.checked = (log.skinAreas || []).includes(cb.value);
       });
+      renderAreaCheckboxes(log.skinAreas || ['없음']);
 
       document.getElementById('log-diet-type').value = log.dietType || '저혈당/균형식';
       document.getElementById('log-protein').value = log.protein || '충분';
@@ -1425,6 +1502,7 @@
       document.getElementById('log-date').value = getRelativeDateStr(0);
       document.getElementById('log-fasting').checked = true;
       clearSkinPhoto();
+      renderAreaCheckboxes(['턱선/입주변']);
       renderFoodCheckboxes([]);
       toggleCustomExerciseInput();
       updateDailyAutoCycleBadge();
@@ -2375,7 +2453,8 @@
         dailyLogs,
         labResults,
         periodCycles,
-        triggerFoods
+        triggerFoods,
+        skinAreasList
       };
       const jsonStr = JSON.stringify(payload, null, 2);
       const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -2420,11 +2499,14 @@
             if (Array.isArray(parsed.triggerFoods) && parsed.triggerFoods.length > 0) {
               triggerFoods = parsed.triggerFoods;
             }
+            if (Array.isArray(parsed.skinAreasList) && parsed.skinAreasList.length > 0) {
+              skinAreasList = parsed.skinAreasList;
+            }
             persistAll();
             updateDailyAutoCycleBadge();
             updateLabCycleDayPreview();
             renderAll();
-            showToast('백업 데이터(식품목록·혈액검사 OCR 포함)를 불러왔습니다.');
+            showToast('백업 데이터(식품·부위목록·혈액검사 OCR 포함)를 불러왔습니다.');
           } else {
             showToast('올바른 형식의 백업 파일이 아닙니다.', 'error');
           }
