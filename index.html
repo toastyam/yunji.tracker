@@ -8,6 +8,8 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Chart.js for Hormone & Pattern Analytics -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- HEIC to JPEG fallback converter for mobile browsers -->
+  <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
   <!-- Google Fonts: Inter & Noto Sans KR -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -1622,54 +1624,79 @@
 
     async function processSingleSkinPhoto(file) {
       let loaded = null;
+      const isHeicFile = /\.(heic|heif)$/i.test(file.name || '') || /image\/(heic|heif)/i.test(file.type || '');
+      const effectiveMime = isHeicFile ? 'image/heic' : (file.type || 'image/jpeg');
+
       try {
-        loaded = await loadResizedImageElement(file);
-        const { source, width, height } = loaded;
-
-        // 1) Local 1024px high-res Erythema Index (EI) baseline & offline fallback
-        const analysisMaxDim = 1024;
-        const analysisScale = Math.min(1, analysisMaxDim / Math.max(width, height));
-        const aw = Math.max(60, Math.round(width * analysisScale));
-        const ah = Math.max(60, Math.round(height * analysisScale));
-
-        const analysisCanvas = document.createElement('canvas');
-        analysisCanvas.width = aw;
-        analysisCanvas.height = ah;
-        const aCtx = analysisCanvas.getContext('2d', { willReadFrequently: true });
-        aCtx.drawImage(source, 0, 0, aw, ah);
-
-        const imgData = aCtx.getImageData(0, 0, aw, ah).data;
-        let sumRednessRatio = 0;
-        let skinPixelCount = 0;
-        let focalInflamedPixels = 0;
-
-        for (let i = 0; i < imgData.length; i += 4) {
-          const r = imgData[i];
-          const g = imgData[i + 1];
-          const b = imgData[i + 2];
-
-          if (r > 60 && g > 35 && b > 20 && r > g && r > b) {
-            skinPixelCount++;
-            const ei = r / Math.max(1, (g + b) / 2);
-            sumRednessRatio += ei;
-            if (ei > 1.48 && (r - g) > 38) {
-              focalInflamedPixels++;
+        // Try native decode first; if mobile browser fails on HEIC, convert via heic2any for canvas/thumbnail
+        let decodableBlob = file;
+        try {
+          loaded = await loadResizedImageElement(decodableBlob);
+        } catch (decodeErr) {
+          if (isHeicFile && typeof window.heic2any === 'function') {
+            try {
+              const converted = await window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.85 });
+              decodableBlob = Array.isArray(converted) ? converted[0] : converted;
+              loaded = await loadResizedImageElement(decodableBlob);
+            } catch (_) {
+              loaded = null;
             }
+          } else {
+            loaded = null;
           }
         }
 
-        const avgEi = skinPixelCount > 0 ? Number((sumRednessRatio / skinPixelCount).toFixed(2)) : 1.05;
-        const inflamedPct = skinPixelCount > 0 ? (focalInflamedPixels / skinPixelCount) * 100 : 0;
-        let estimatedLesions = Math.min(30, Math.round(inflamedPct * 2.2));
-
+        let avgEi = 1.05;
+        let estimatedLesions = 0;
         let estimatedIga = 0;
-        if (estimatedLesions === 0 && avgEi < 1.15) estimatedIga = 0;
-        else if (estimatedLesions <= 2 && avgEi < 1.24) estimatedIga = 1;
-        else if (estimatedLesions <= 6 && avgEi < 1.35) estimatedIga = 2;
-        else if (estimatedLesions <= 12) estimatedIga = 3;
-        else estimatedIga = 4;
+        let analysisCanvas = null;
 
-        // 2) Gemini AI Vision: send ORIGINAL full-resolution file when API key exists
+        if (loaded) {
+          const { source, width, height } = loaded;
+          // 1) Local 1024px high-res Erythema Index (EI) baseline & offline fallback
+          const analysisMaxDim = 1024;
+          const analysisScale = Math.min(1, analysisMaxDim / Math.max(width, height));
+          const aw = Math.max(60, Math.round(width * analysisScale));
+          const ah = Math.max(60, Math.round(height * analysisScale));
+
+          analysisCanvas = document.createElement('canvas');
+          analysisCanvas.width = aw;
+          analysisCanvas.height = ah;
+          const aCtx = analysisCanvas.getContext('2d', { willReadFrequently: true });
+          aCtx.drawImage(source, 0, 0, aw, ah);
+
+          const imgData = aCtx.getImageData(0, 0, aw, ah).data;
+          let sumRednessRatio = 0;
+          let skinPixelCount = 0;
+          let focalInflamedPixels = 0;
+
+          for (let i = 0; i < imgData.length; i += 4) {
+            const r = imgData[i];
+            const g = imgData[i + 1];
+            const b = imgData[i + 2];
+
+            if (r > 60 && g > 35 && b > 20 && r > g && r > b) {
+              skinPixelCount++;
+              const ei = r / Math.max(1, (g + b) / 2);
+              sumRednessRatio += ei;
+              if (ei > 1.48 && (r - g) > 38) {
+                focalInflamedPixels++;
+              }
+            }
+          }
+
+          avgEi = skinPixelCount > 0 ? Number((sumRednessRatio / skinPixelCount).toFixed(2)) : 1.05;
+          const inflamedPct = skinPixelCount > 0 ? (focalInflamedPixels / skinPixelCount) * 100 : 0;
+          estimatedLesions = Math.min(30, Math.round(inflamedPct * 2.2));
+
+          if (estimatedLesions === 0 && avgEi < 1.15) estimatedIga = 0;
+          else if (estimatedLesions <= 2 && avgEi < 1.24) estimatedIga = 1;
+          else if (estimatedLesions <= 6 && avgEi < 1.35) estimatedIga = 2;
+          else if (estimatedLesions <= 12) estimatedIga = 3;
+          else estimatedIga = 4;
+        }
+
+        // 2) Gemini AI Vision: send ORIGINAL full-resolution file directly (Gemini natively supports HEIC/JPEG/PNG)
         const availableAreas = skinAreasList.filter(a => a !== '없음');
         if (!availableAreas.includes('코')) availableAreas.push('코');
 
@@ -1677,19 +1704,23 @@
         let aiResult = null;
         if (getEffectiveGeminiKey()) {
           try {
-            // Gemini inlineData limit is 20MB; use unscaled original file up to 18MB
             if (file.size <= 18 * 1024 * 1024) {
               const originalBase64 = await readFileAsBase64(file);
               aiResult = await analyzeSkinWithGeminiVision(
                 originalBase64,
-                file.type || 'image/jpeg',
+                effectiveMime,
                 availableAreas
               );
-            } else {
+            } else if (analysisCanvas) {
               const fallbackBase64 = analysisCanvas.toDataURL('image/jpeg', 0.92).split(',')[1];
               aiResult = await analyzeSkinWithGeminiVision(fallbackBase64, 'image/jpeg', availableAreas);
             }
           } catch (_) {}
+        }
+
+        // If browser couldn't decode HEIC AND Gemini couldn't run, fail gracefully
+        if (!loaded && !aiResult) {
+          return false;
         }
 
         if (aiResult) {
@@ -1705,17 +1736,36 @@
         }
 
         // 3) Lightweight 280px thumbnail for storage & GitHub sync
-        const thumbMaxDim = 280;
-        const thumbScale = Math.min(1, thumbMaxDim / Math.max(width, height));
-        const tw = Math.max(40, Math.round(width * thumbScale));
-        const th = Math.max(40, Math.round(height * thumbScale));
+        let thumbDataUrl = '';
+        if (loaded) {
+          const { source, width, height } = loaded;
+          const thumbMaxDim = 280;
+          const thumbScale = Math.min(1, thumbMaxDim / Math.max(width, height));
+          const tw = Math.max(40, Math.round(width * thumbScale));
+          const th = Math.max(40, Math.round(height * thumbScale));
 
-        const thumbCanvas = document.createElement('canvas');
-        thumbCanvas.width = tw;
-        thumbCanvas.height = th;
-        const tCtx = thumbCanvas.getContext('2d');
-        tCtx.drawImage(source, 0, 0, tw, th);
-        const thumbDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.72);
+          const thumbCanvas = document.createElement('canvas');
+          thumbCanvas.width = tw;
+          thumbCanvas.height = th;
+          const tCtx = thumbCanvas.getContext('2d');
+          tCtx.drawImage(source, 0, 0, tw, th);
+          thumbDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.72);
+        } else {
+          // Clean SVG thumbnail fallback if HEIC decoded by Gemini directly without browser canvas support
+          const fallbackCanvas = document.createElement('canvas');
+          fallbackCanvas.width = 200;
+          fallbackCanvas.height = 200;
+          const fCtx = fallbackCanvas.getContext('2d');
+          fCtx.fillStyle = '#F8ECE9';
+          fCtx.fillRect(0, 0, 200, 200);
+          fCtx.fillStyle = '#A66153';
+          fCtx.font = 'bold 16px sans-serif';
+          fCtx.textAlign = 'center';
+          fCtx.fillText('HEIC 원본 판독', 100, 95);
+          fCtx.font = '13px sans-serif';
+          fCtx.fillText(`IGA ${estimatedIga}`, 100, 120);
+          thumbDataUrl = fallbackCanvas.toDataURL('image/jpeg', 0.8);
+        }
 
         currentSkinPhotos.push({
           id: 'sp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
