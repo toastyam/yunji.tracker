@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>윤지님의 PCOS & 피부 트러블 패턴 트래커</title>
+  <title>윤지님의 패턴 트래커</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Chart.js for Hormone & Pattern Analytics -->
@@ -98,7 +98,7 @@
           </svg>
         </div>
         <div class="truncate">
-          <h1 class="text-sm sm:text-lg font-bold text-charcoal-900 tracking-tight truncate">윤지님의 PCOS · 피부 패턴 트래커</h1>
+          <h1 class="text-sm sm:text-lg font-bold text-charcoal-900 tracking-tight truncate">윤지님의 패턴 트래커</h1>
           <p class="hidden sm:block text-xs text-charcoal-600">피부 · 식단 · 수면 · 호르몬 주기 분석</p>
         </div>
       </div>
@@ -118,17 +118,17 @@
     </div>
 
     <!-- Primary Tab Bar (Compact on Mobile) -->
-    <nav class="w-full max-w-6xl mx-auto px-2 sm:px-6 flex gap-1 sm:gap-2 overflow-x-auto no-scrollbar pb-2">
-      <button onclick="switchTab('daily')" id="tab-daily" class="tab-btn px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-sage-500 text-white shadow-xs">
+    <nav class="w-full max-w-6xl mx-auto px-2 sm:px-6 flex items-center justify-between sm:justify-start gap-0.5 sm:gap-2 overflow-x-auto no-scrollbar pb-2">
+      <button onclick="switchTab('daily')" id="tab-daily" class="tab-btn px-2 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-sm font-semibold tracking-tight transition whitespace-nowrap bg-sage-500 text-white shadow-xs">
         데일리 기록
       </button>
-      <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-btn px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap text-charcoal-600 hover:bg-ivory-200/60">
+      <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-btn px-2 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-sm font-semibold tracking-tight transition whitespace-nowrap text-charcoal-600 hover:bg-ivory-200/60">
         대시보드
       </button>
-      <button onclick="switchTab('analytics')" id="tab-analytics" class="tab-btn px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap text-charcoal-600 hover:bg-ivory-200/60">
+      <button onclick="switchTab('analytics')" id="tab-analytics" class="tab-btn px-2 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-sm font-semibold tracking-tight transition whitespace-nowrap text-charcoal-600 hover:bg-ivory-200/60">
         상세 상관관계 분석
       </button>
-      <button onclick="switchTab('labs')" id="tab-labs" class="tab-btn px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap text-charcoal-600 hover:bg-ivory-200/60">
+      <button onclick="switchTab('labs')" id="tab-labs" class="tab-btn px-2 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-sm font-semibold tracking-tight transition whitespace-nowrap text-charcoal-600 hover:bg-ivory-200/60">
         혈액검사 · 생리주기
       </button>
     </nav>
