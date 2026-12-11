@@ -213,6 +213,18 @@
                   <div class="flex flex-wrap items-center gap-1.5 text-xs">
                     <span id="clinical-iga-badge" class="px-2 py-0.5 rounded-md bg-rosebeige-500 text-white font-bold">IGA Grade 0</span>
                     <span id="clinical-gags-badge" class="px-2 py-0.5 rounded-md bg-sage-100 text-sage-600 font-bold">GAGS 0점</span>
+                    <span id="clinical-gemini-badge" class="hidden inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-indigo-50 border border-indigo-200/80 text-indigo-600 font-semibold" title="Gemini AI 비전 정밀 판독 완료">
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none">
+                        <path d="M12 2C12.3 7.4 16.6 11.7 22 12C16.6 12.3 12.3 16.6 12 22C11.7 16.6 7.4 12.3 2 12C7.4 11.7 11.7 7.4 12 2Z" fill="url(#geminiSparkleGrad)" />
+                        <defs>
+                          <linearGradient id="geminiSparkleGrad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#4285F4" />
+                            <stop offset="50%" stop-color="#9B72CB" />
+                            <stop offset="100%" stop-color="#D96570" />
+                          </linearGradient>
+                        </defs>
+                      </svg>
+                    </span>
                   </div>
                   <button type="button" onclick="clearSkinPhoto()" class="text-[11px] text-charcoal-600 hover:text-rosebeige-600 underline">사진 전체 삭제</button>
                 </div>
@@ -1836,7 +1848,14 @@
 
       const igaBadge = document.getElementById('clinical-iga-badge');
       const gagsBadge = document.getElementById('clinical-gags-badge');
+      const geminiBadge = document.getElementById('clinical-gemini-badge');
       const metricsText = document.getElementById('clinical-metrics-text');
+
+      const hasAiGraded = currentSkinPhotos.some(p => p.aiGraded);
+      if (geminiBadge) {
+        if (hasAiGraded) geminiBadge.classList.remove('hidden');
+        else geminiBadge.classList.add('hidden');
+      }
 
       if (igaBadge) igaBadge.textContent = `IGA Grade ${currentClinicalSummary.iga}`;
       if (gagsBadge) gagsBadge.textContent = `GAGS ${gags}점`;
