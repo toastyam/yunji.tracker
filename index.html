@@ -635,15 +635,37 @@
           </div>
 
           <!-- Auto-fill Lab Results from Uploaded Photo / PDF (AI OCR) -->
-          <div class="mb-4 p-3 rounded-2xl bg-sage-100/70 border border-sage-200 flex items-center justify-between gap-2">
-            <div>
-              <span class="text-xs font-bold text-sage-600 block">📄 검사결과지 사진 · PDF 자동 입력</span>
-              <span id="lab-ocr-status" class="text-[11px] text-charcoal-600">결과지 사진(여러 장)이나 PDF를 올리면 기재된 수치만 추출합니다</span>
+          <div class="mb-4 p-3 rounded-2xl bg-sage-100/70 border border-sage-200 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <span class="text-xs font-bold text-sage-600 block">📄 검사결과지 사진 · PDF 자동 입력</span>
+                <span id="lab-ocr-status" class="text-[11px] text-charcoal-600">결과지 사진(여러 장)이나 PDF를 올리면 기재된 수치만 추출합니다</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="toggleGeminiKeyEditor()" id="gemini-key-btn" class="hidden px-2.5 py-1.5 rounded-xl bg-white hover:bg-ivory-100 border border-sage-200 text-charcoal-700 text-[11px] font-semibold transition">
+                  API 키 설정
+                </button>
+                <label id="lab-ocr-btn-label" class="cursor-pointer px-3 py-1.5 rounded-xl bg-sage-500 hover:bg-sage-600 text-white text-xs font-semibold transition shadow-2xs">
+                  결과지 업로드
+                  <input type="file" id="lab-photo-ocr-input" accept="image/*,application/pdf" multiple class="hidden" onchange="handleLabResultPhotoUpload(event)" />
+                </label>
+              </div>
             </div>
-            <label id="lab-ocr-btn-label" class="cursor-pointer shrink-0 px-3 py-1.5 rounded-xl bg-sage-500 hover:bg-sage-600 text-white text-xs font-semibold transition shadow-2xs">
-              결과지 업로드
-              <input type="file" id="lab-photo-ocr-input" accept="image/*,application/pdf" multiple class="hidden" onchange="handleLabResultPhotoUpload(event)" />
-            </label>
+
+            <!-- Inline API Key Input for Standalone Hosting (GitHub Pages) -->
+            <div id="gemini-key-editor" class="hidden pt-2 border-t border-sage-200/80 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-semibold text-charcoal-800">🔑 Gemini / Vertex API 키 (브라우저 자동 저장)</span>
+                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-sage-600 font-semibold hover:underline">AI Studio 키 발급 ↗</a>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <input type="password" id="gemini-api-key-input" placeholder="AIzaSy... 또는 AQ.... 키 입력" class="flex-1 px-2.5 py-1.5 rounded-lg border border-ivory-300 bg-white text-xs focus:outline-none focus:border-sage-500" />
+                <button type="button" onclick="saveGeminiApiKey()" class="px-3 py-1.5 rounded-lg bg-sage-600 hover:bg-sage-500 text-white text-xs font-semibold transition">저장</button>
+              </div>
+              <p class="text-[10px] text-charcoal-600 leading-snug">
+                미리보기에서는 키 없이 자동 작동하며, GitHub Pages에서는 발급받으신 키(AIzaSy 또는 AQ.)를 저장해 사용하세요.
+              </p>
+            </div>
           </div>
 
           <form id="lab-form" onsubmit="saveLabResult(event)" class="space-y-3.5">
@@ -750,10 +772,13 @@
       PERIODS: 'yoonji_pcos_periods_v3',
       FOODS: 'yoonji_pcos_foods_v3',
       AREAS: 'yoonji_pcos_areas_v3',
-      SLEEP_PENDING: 'yoonji_pcos_sleep_pending_v3'
+      SLEEP_PENDING: 'yoonji_pcos_sleep_pending_v3',
+      GEMINI_KEY: 'yoonji_gemini_api_key_v1'
     };
 
-    // Safe Storage Wrapper (supports Google Sites sandboxed iframes where localStorage may throw)
+    // GitHub Pages 등 단독 호스팅에서 모든 기기 공통으로 사용할 경우 아래 작은따옴표 안에 키를 넣으세요.
+    const DEFAULT_EMBEDDED_GEMINI_KEY = '';
+
     const memoryStorageFallback = {};
     const safeStorage = {
       getItem(key) {
@@ -864,6 +889,7 @@
       updateDailyAutoCycleBadge();
       updateLabCycleDayPreview();
       updateSleepTouchStatusUI();
+      updateGeminiKeyBtnStatus();
 
       renderAll();
     }
@@ -1879,6 +1905,50 @@
     // =========================================================
     // 4. HORMONE & BLOOD LAB RESULTS + PHOTO / PDF OCR AUTO-FILL
     // =========================================================
+    function getEffectiveGeminiKey() {
+      const saved = (safeStorage.getItem(STORAGE_KEYS.GEMINI_KEY) || '').trim();
+      if (saved) return saved;
+      return (DEFAULT_EMBEDDED_GEMINI_KEY || '').trim();
+    }
+
+    function updateGeminiKeyBtnStatus(forceShow = false) {
+      const btn = document.getElementById('gemini-key-btn');
+      const input = document.getElementById('gemini-api-key-input');
+      if (!btn) return;
+      const key = getEffectiveGeminiKey();
+      if (key && !forceShow) {
+        btn.classList.add('hidden');
+        if (input && !input.value) input.value = key;
+      } else {
+        btn.classList.remove('hidden');
+        btn.textContent = 'API 키 설정';
+        if (input && key && !input.value) input.value = key;
+      }
+    }
+
+    function toggleGeminiKeyEditor() {
+      const editor = document.getElementById('gemini-key-editor');
+      if (!editor) return;
+      editor.classList.toggle('hidden');
+      updateGeminiKeyBtnStatus(true);
+    }
+
+    function saveGeminiApiKey() {
+      const input = document.getElementById('gemini-api-key-input');
+      if (!input) return;
+      const val = input.value.trim();
+      if (!val) {
+        safeStorage.removeItem(STORAGE_KEYS.GEMINI_KEY);
+        updateGeminiKeyBtnStatus(true);
+        showToast('저장된 API 키가 초기화되었습니다.');
+        return;
+      }
+      safeStorage.setItem(STORAGE_KEYS.GEMINI_KEY, val);
+      updateGeminiKeyBtnStatus(false);
+      document.getElementById('gemini-key-editor')?.classList.add('hidden');
+      showToast('API 키가 저장되었습니다. 이제 결과지 업로드를 사용하실 수 있습니다.');
+    }
+
     async function handleLabResultPhotoUpload(event) {
       const files = Array.from(event.target.files || []);
       if (!files.length) return;
@@ -1905,8 +1975,15 @@
           reader.readAsDataURL(file);
         })));
 
+        const customKey = getEffectiveGeminiKey();
         const apiKey = "";
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+        const activeKey = customKey || apiKey;
+
+        // AQ. 로 시작하는 Vertex AI Express 키와 AIzaSy... 일반 Gemini API 키 모두 자동 분기 지원
+        const isVertexExpressKey = activeKey.startsWith('AQ.');
+        const url = isVertexExpressKey
+          ? `https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(activeKey)}`
+          : `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(activeKey)}`;
 
         const strictInstruction = [
           "당신은 의료 검사결과지 OCR 파서입니다.",
@@ -1973,7 +2050,12 @@
         });
 
         if (!response.ok) {
-          throw new Error('API 응답 오류');
+          let errDetail = `HTTP ${response.status}`;
+          try {
+            const errJson = await response.json();
+            if (errJson?.error?.message) errDetail = errJson.error.message;
+          } catch (_) {}
+          throw new Error(errDetail);
         }
 
         const result = await response.json();
@@ -2061,8 +2143,15 @@
           showToast('문서에서 일치하는 수치를 찾지 못했습니다. 직접 입력해주세요.', 'error');
         }
       } catch (err) {
-        statusEl.textContent = '자동 인식에 실패했습니다. 수치를 직접 입력해주세요.';
-        showToast('결과지 자동 인식 중 오류가 발생했습니다. 직접 입력을 이용해주세요.', 'error');
+        const msg = err?.message || '';
+        updateGeminiKeyBtnStatus(true);
+        document.getElementById('gemini-key-editor')?.classList.remove('hidden');
+        if (msg.includes('API key') || msg.includes('400') || msg.includes('401') || msg.includes('403')) {
+          statusEl.textContent = 'API 키 인증 오류입니다. [API 키 설정]에서 키를 확인해주세요.';
+        } else {
+          statusEl.textContent = '자동 인식에 실패했습니다. API 키를 확인하거나 직접 입력해주세요.';
+        }
+        showToast('결과지 자동 인식 중 오류가 발생했습니다. API 키 설정을 확인해주세요.', 'error');
       } finally {
         btnLabel.classList.remove('opacity-50', 'pointer-events-none');
         event.target.value = '';
