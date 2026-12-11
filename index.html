@@ -145,7 +145,10 @@
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-charcoal-600">
           <span>💡 <strong>Private(비공개)</strong> 저장소로 만드시면 피부 사진과 혈액검사 데이터가 외부에 전혀 공개되지 않습니다.</span>
-          <span id="gh-last-sync-label" class="font-medium text-sage-600">연동 대기 중</span>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="copyGithubSyncLink()" class="px-2 py-0.5 rounded bg-ivory-200 hover:bg-ivory-300 text-charcoal-800 font-semibold transition">다른 기기 연결링크 복사</button>
+            <span id="gh-last-sync-label" class="font-medium text-sage-600">연동 대기 중</span>
+          </div>
         </div>
       </div>
     </div>
@@ -813,7 +816,7 @@
 
     // GitHub Pages 등 단독 호스팅에서 모든 기기 공통으로 사용할 경우 아래 작은따옴표 안에 키를 넣으세요.
     const DEFAULT_EMBEDDED_GEMINI_KEY = '';
-    const DEFAULT_GITHUB_REPO = '';
+    const DEFAULT_GITHUB_REPO = 'toastyam/yunji.tracker.data';
     const DEFAULT_GITHUB_TOKEN = '';
     const GITHUB_DATA_PATH = 'data.json';
 
@@ -922,6 +925,7 @@
 
       // Check URL automation trigger (?sleep=bedtime or ?sleep=wakeup)
       checkSleepAutomationUrlParams();
+      checkGithubSyncUrlParams();
 
       // Initialize form defaults
       document.getElementById('log-date').value = getRelativeDateStr(0);
@@ -995,7 +999,44 @@
       if (cfg) {
         document.getElementById('gh-repo-input').value = cfg.repo;
         document.getElementById('gh-token-input').value = cfg.token;
+      } else if (DEFAULT_GITHUB_REPO) {
+        document.getElementById('gh-repo-input').value = DEFAULT_GITHUB_REPO;
       }
+    }
+
+    function copyGithubSyncLink() {
+      const cfg = getGithubSyncConfig();
+      if (!cfg) {
+        showToast('먼저 저장소 경로와 토큰을 입력해 연동 저장을 눌러주세요.', 'error');
+        return;
+      }
+      const baseUrl = window.location.href.split('#')[0].split('?')[0];
+      const payload = encodeURIComponent(JSON.stringify(cfg));
+      const syncUrl = `${baseUrl}#ghsync=${payload}`;
+      const tempInput = document.createElement('input');
+      tempInput.value = syncUrl;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+      showToast('다른 기기용 원클릭 연결 링크가 복사되었습니다. 폰에서 이 링크로 열면 자동 저장됩니다.');
+    }
+
+    function checkGithubSyncUrlParams() {
+      const hash = window.location.hash || '';
+      if (!hash.startsWith('#ghsync=')) return;
+      try {
+        const rawJson = decodeURIComponent(hash.slice('#ghsync='.length));
+        const parsed = JSON.parse(rawJson);
+        if (parsed?.repo && parsed?.token) {
+          safeStorage.setItem(STORAGE_KEYS.GH_CONFIG, JSON.stringify({
+            repo: parsed.repo.trim(),
+            token: parsed.token.trim()
+          }));
+          window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+          showToast('GitHub 동기화 정보가 이 기기에 자동 저장되었습니다.');
+        }
+      } catch (_) {}
     }
 
     function updateGithubSyncUI(statusText = null) {
