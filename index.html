@@ -95,8 +95,8 @@
     <div class="w-full max-w-6xl mx-auto px-2.5 sm:px-6 py-2.5 sm:py-3.5 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 sm:gap-3 min-w-0">
         <div class="w-8 h-8 sm:w-10 sm:h-10 shrink-0 rounded-xl sm:rounded-2xl bg-sage-500 text-white flex items-center justify-center shadow-sm">
-          <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M11.645 20.91l-.007-.003-.022-.012a15.247 15.247 0 01-.383-.218 25.18 25.18 0 01-4.244-3.17C4.688 15.36 2.25 12.174 2.25 8.25 2.25 5.322 4.714 3 7.688 3A5.5 5.5 0 0112 5.052 5.5 5.5 0 0116.313 3c2.973 0 5.437 2.322 5.437 5.25 0 3.925-2.438 7.111-4.739 9.256a25.175 25.175 0 01-4.244 3.17 15.247 15.247 0 01-.383.219l-.022.012-.007.004-.003.001a.752.752 0 01-.704 0l-.003-.001z" />
           </svg>
         </div>
         <div class="truncate">
@@ -201,7 +201,7 @@
               <div class="flex items-center justify-between gap-2">
                 <div>
                   <span class="text-xs font-bold text-rosebeige-600 block">📸 피부 사진 임상 그레이딩 (IGA / GAGS)</span>
-                  <span id="skin-photo-status" class="text-[10px] text-charcoal-600">여러 장을 업로드하면 통합 분석합니다</span>
+                  <span id="skin-photo-status" class="text-[10px] text-charcoal-600">여러 장 업로드 후 부위를 지정하면 통합 분석합니다</span>
                 </div>
                 <label id="skin-photo-upload-label" class="cursor-pointer shrink-0 px-3 py-1.5 rounded-xl bg-rosebeige-500 hover:bg-rosebeige-600 text-white text-xs font-semibold transition shadow-2xs">
                   + 사진 업로드
@@ -2881,11 +2881,11 @@
                 <span class="font-bold text-charcoal-900">${r.dheas != null ? Number(r.dheas).toFixed(2) : '-'}</span>
               </div>
               <div class="p-2 rounded-xl bg-ivory-50">
-                <span class="text-charcoal-600 block text-[11px]">HOMA-IR</span>
-                <span class="font-bold ${Number(homa) >= 2 ? 'text-rosebeige-600' : 'text-sage-600'}">${homa}</span>
-              </div>
+              <span class="text-charcoal-600 block text-[11px]">HOMA-IR</span>
+              <span class="font-bold ${Number(homa) > 1.0 ? 'text-rosebeige-600' : 'text-sage-600'}">${homa}</span>
             </div>
-            ${r.note ? `<p class="text-xs text-charcoal-600 bg-ivory-100/70 px-3 py-2 rounded-xl">${r.note}</p>` : ''}
+          </div>
+          ${r.note ? `<p class="text-xs text-charcoal-600 bg-ivory-100/70 px-3 py-2 rounded-xl">${r.note}</p>` : ''}
             ${(extraItems.length > 0 || rawText) ? `
               <details class="mt-2.5 text-xs bg-sage-100/40 border border-sage-200/70 rounded-xl px-3 py-2">
                 <summary class="cursor-pointer font-semibold text-sage-600 select-none">
@@ -3065,10 +3065,10 @@
           }
         ];
         normalRangeBands = [
-          { yAxisID: 'yRight', min: 0, max: 2.0, color: 'rgba(194, 125, 110, 0.14)', borderColor: 'rgba(194, 125, 110, 0.35)' }
+          { yAxisID: 'yRight', min: 0, max: 1.0, color: 'rgba(194, 125, 110, 0.14)', borderColor: 'rgba(194, 125, 110, 0.35)' }
         ];
         legendBadges = [
-          { color: 'bg-rosebeige-200/80', text: 'HOMA-IR 정상 음영: 2.0 미만' }
+          { color: 'bg-rosebeige-200/80', text: 'HOMA-IR 정상 음영: 1.0 이하' }
         ];
       }
 
