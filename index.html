@@ -10,7 +10,8 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- HEIC to JPEG fallback converter for mobile browsers -->
   <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
-  <!-- Google Fonts: Inter & Noto Sans KR -->
+  <!-- Pretendard & Noto Sans KR for Clean Korean Typography -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -20,7 +21,7 @@
       theme: {
         extend: {
           fontFamily: {
-            sans: ['Inter', 'Noto Sans KR', 'sans-serif'],
+            sans: ['Pretendard', 'Noto Sans KR', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'Apple SD Gothic Neo', 'Malgun Gothic', 'sans-serif'],
           },
           colors: {
             ivory: {
@@ -63,7 +64,12 @@
       overflow-x: hidden;
       background-color: #FDFBF8;
       color: #2E2B29;
-      font-family: 'Inter', 'Noto Sans KR', sans-serif;
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      word-break: keep-all;
+    }
+    button, input, select, textarea {
+      font-family: inherit;
     }
     .card-soft {
       background: #FFFFFF;
@@ -82,6 +88,19 @@
     .no-scrollbar {
       -ms-overflow-style: none;
       scrollbar-width: none;
+    }
+    .drag-tag-item {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: transform 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+    }
+    .drag-tag-item.dragging {
+      opacity: 0.45;
+      transform: scale(0.96);
+    }
+    .drag-tag-item.drag-over {
+      box-shadow: -2px 0 0 0 #658E70;
     }
   </style>
 </head>
@@ -315,7 +334,8 @@
                       추가
                     </button>
                   </div>
-                  <div id="area-editor-tags" class="flex flex-wrap gap-1 pt-1 border-t border-ivory-100">
+                  <p class="text-[10px] text-charcoal-600">태그를 길게 누르거나 드래그해서 순서를 바꿀 수 있습니다</p>
+                  <div id="area-editor-tags" class="flex flex-wrap gap-1.5 pt-1 border-t border-ivory-100">
                     <!-- Populated dynamically -->
                   </div>
                 </div>
@@ -354,7 +374,7 @@
               <!-- Unified Trigger Food Checkboxes -->
               <div class="pt-2 border-t border-ivory-200/80 space-y-2">
                 <div class="flex items-center justify-between">
-                  <span class="text-xs font-bold text-charcoal-800">섭취한 식품 체크</span>
+                  <span class="text-xs font-bold text-charcoal-800">섭취한 식품</span>
                   <button type="button" onclick="toggleFoodEditor()" id="toggle-food-editor-btn" class="px-2 py-0.5 rounded-md bg-ivory-200/80 hover:bg-ivory-300/80 text-charcoal-700 text-[10px] font-medium transition">
                     리스트 수정
                   </button>
@@ -368,7 +388,8 @@
                       추가
                     </button>
                   </div>
-                  <div id="food-editor-tags" class="flex flex-wrap gap-1 pt-1 border-t border-ivory-100">
+                  <p class="text-[10px] text-charcoal-600">태그를 길게 누르거나 드래그해서 순서를 바꿀 수 있습니다</p>
+                  <div id="food-editor-tags" class="flex flex-wrap gap-1.5 pt-1 border-t border-ivory-100">
                     <!-- Populated dynamically -->
                   </div>
                 </div>
@@ -807,55 +828,51 @@
 
   <script>
     // =========================================================
-    // SAFE STORAGE & STATE MANAGEMENT
+    // CORE STORAGE, STATE & CONSTANTS
     // =========================================================
-    const safeStorage = (() => {
-      const mem = {};
-      return {
-        getItem(k) {
-          try { return localStorage.getItem(k); } catch (e) { return mem[k] || null; }
-        },
-        setItem(k, v) {
-          try { localStorage.setItem(k, v); } catch (e) { mem[k] = v; }
-        },
-        removeItem(k) {
-          try { localStorage.removeItem(k); } catch (e) { delete mem[k]; }
-        }
-      };
-    })();
-
     const STORAGE_KEYS = {
-      DAILY: 'yoonji_pcos_daily_v2',
-      LABS: 'yoonji_pcos_labs_v2',
-      PERIODS: 'yoonji_pcos_periods_v2',
-      FOODS: 'yoonji_pcos_foods_v2',
-      AREAS: 'yoonji_pcos_areas_v2',
-      SLEEP_TOUCH: 'yoonji_pcos_sleep_touch_v1',
-      GEMINI_KEY: 'yoonji_gemini_api_key_v1',
-      GH_SYNC: 'yoonji_gh_sync_cfg_v1'
+      DAILY_LOGS: 'yoonji_pcos_daily_logs_v2',
+      LAB_RESULTS: 'yoonji_pcos_lab_results_v2',
+      PERIOD_CYCLES: 'yoonji_pcos_period_cycles_v2',
+      TRIGGER_FOODS: 'yoonji_pcos_trigger_foods_v2',
+      SKIN_AREAS: 'yoonji_pcos_skin_areas_v2',
+      GEMINI_KEY: 'yoonji_pcos_gemini_key_v1',
+      GH_CONFIG: 'yoonji_pcos_gh_sync_v1',
+      SLEEP_TOUCH: 'yoonji_pcos_sleep_touch_v1'
+    };
+
+    const memoryStorageFallback = {};
+    const safeStorage = {
+      getItem(key) {
+        try { return window.localStorage.getItem(key); } catch (e) { return memoryStorageFallback[key] ?? null; }
+      },
+      setItem(key, val) {
+        try { window.localStorage.setItem(key, val); } catch (e) { memoryStorageFallback[key] = String(val); }
+      },
+      removeItem(key) {
+        try { window.localStorage.removeItem(key); } catch (e) { delete memoryStorageFallback[key]; }
+      }
     };
 
     const DEFAULT_TRIGGER_FOODS = [
+      { id: 'sugar', label: '설탕 / 액상과당', negative: true },
       { id: 'dairy', label: '유제품', negative: true },
-      { id: 'sugar', label: '단 음식/디저트', negative: true },
-      { id: 'flour', label: '밀가루/면/빵', negative: true },
-      { id: 'alcohol', label: '음주', negative: true },
+      { id: 'flour', label: '밀가루 / 정제탄수화물', negative: true },
+      { id: 'fried', label: '튀김 / 포화지방', negative: true },
       { id: 'caffeine', label: '카페인', negative: true },
-      { id: 'fried', label: '기름진/튀김류', negative: true },
-      { id: 'spicy', label: '맵고 짠 음식', negative: true },
-      { id: 'veggie', label: '채소/식이섬유', negative: false },
-      { id: 'omega3', label: '등푸른생선/견과류', negative: false }
+      { id: 'alcohol', label: '음주', negative: true },
+      { id: 'omega3', label: '오메가3 / 등푸른생선', negative: false },
+      { id: 'veggie', label: '녹황색 채소 / 식이섬유', negative: false }
     ];
 
-    const DEFAULT_SKIN_AREAS = [
-      '턱선', '입 주변', '우측 볼', '좌측 볼', '이마', '코', '등', '가슴'
-    ];
+    const DEFAULT_SKIN_AREAS = ['이마', '양볼', '코', '턱선', '등'];
 
     let dailyLogs = [];
     let labResults = [];
     let periodCycles = [];
     let triggerFoods = [...DEFAULT_TRIGGER_FOODS];
     let skinAreasList = [...DEFAULT_SKIN_AREAS];
+
     let currentSkinPhotos = [];
     let currentSkinGrade = 0;
     let currentGagsScore = 0;
@@ -872,10 +889,7 @@
     function getRelativeDateStr(offsetDays = 0) {
       const d = new Date();
       d.setDate(d.getDate() + offsetDays);
-      const yyyy = d.getFullYear();
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      return `${yyyy}-${mm}-${dd}`;
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
     function encodeUtf8ToBase64(str) {
@@ -886,116 +900,124 @@
     }
 
     function decodeBase64ToUtf8(b64) {
-      const clean = (b64 || '').replace(/\s+/g, '');
+      const clean = (b64 || '').replace(/\s/g, '');
       const bin = atob(clean);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       return new TextDecoder().decode(bytes);
     }
 
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = String(reader.result || '');
+          const idx = res.indexOf(',');
+          resolve(idx >= 0 ? res.slice(idx + 1) : res);
+        };
+        reader.onerror = () => reject(new Error('파일 읽기 실패'));
+        reader.readAsDataURL(file);
+      });
+    }
+
     function buildFullBackupPayload() {
       return {
-        version: '2.5',
+        version: '2.2',
         exportedAt: new Date().toISOString(),
         dailyLogs,
         labResults,
         periodCycles,
         triggerFoods,
         skinAreasList,
-        geminiApiKey: getGeminiApiKey()
+        geminiApiKey: getGeminiApiKey() || ''
       };
     }
 
     function loadInitialData() {
       try {
-        const d = JSON.parse(safeStorage.getItem(STORAGE_KEYS.DAILY) || 'null');
-        if (Array.isArray(d)) dailyLogs = d;
-      } catch (e) {}
-
-      try {
-        const l = JSON.parse(safeStorage.getItem(STORAGE_KEYS.LABS) || 'null');
-        if (Array.isArray(l)) labResults = l;
-      } catch (e) {}
-
-      try {
-        const p = JSON.parse(safeStorage.getItem(STORAGE_KEYS.PERIODS) || 'null');
-        if (Array.isArray(p)) periodCycles = p;
-      } catch (e) {}
-
-      try {
-        const f = JSON.parse(safeStorage.getItem(STORAGE_KEYS.FOODS) || 'null');
-        if (Array.isArray(f) && f.length > 0) triggerFoods = f;
-      } catch (e) {}
-
-      try {
-        const a = JSON.parse(safeStorage.getItem(STORAGE_KEYS.AREAS) || 'null');
-        if (Array.isArray(a) && a.length > 0) skinAreasList = a;
+        const dRaw = safeStorage.getItem(STORAGE_KEYS.DAILY_LOGS);
+        if (dRaw) dailyLogs = JSON.parse(dRaw);
+        const lRaw = safeStorage.getItem(STORAGE_KEYS.LAB_RESULTS);
+        if (lRaw) labResults = JSON.parse(lRaw);
+        const pRaw = safeStorage.getItem(STORAGE_KEYS.PERIOD_CYCLES);
+        if (pRaw) periodCycles = JSON.parse(pRaw);
+        const fRaw = safeStorage.getItem(STORAGE_KEYS.TRIGGER_FOODS);
+        if (fRaw) {
+          const parsedF = JSON.parse(fRaw);
+          if (Array.isArray(parsedF) && parsedF.length) triggerFoods = parsedF;
+        }
+        const aRaw = safeStorage.getItem(STORAGE_KEYS.SKIN_AREAS);
+        if (aRaw) {
+          const parsedA = JSON.parse(aRaw);
+          if (Array.isArray(parsedA) && parsedA.length) skinAreasList = parsedA;
+        }
       } catch (e) {}
     }
 
     function persistAll(skipCloudPush = false) {
-      safeStorage.setItem(STORAGE_KEYS.DAILY, JSON.stringify(dailyLogs));
-      safeStorage.setItem(STORAGE_KEYS.LABS, JSON.stringify(labResults));
-      safeStorage.setItem(STORAGE_KEYS.PERIODS, JSON.stringify(periodCycles));
-      safeStorage.setItem(STORAGE_KEYS.FOODS, JSON.stringify(triggerFoods));
-      safeStorage.setItem(STORAGE_KEYS.AREAS, JSON.stringify(skinAreasList));
+      safeStorage.setItem(STORAGE_KEYS.DAILY_LOGS, JSON.stringify(dailyLogs));
+      safeStorage.setItem(STORAGE_KEYS.LAB_RESULTS, JSON.stringify(labResults));
+      safeStorage.setItem(STORAGE_KEYS.PERIOD_CYCLES, JSON.stringify(periodCycles));
+      safeStorage.setItem(STORAGE_KEYS.TRIGGER_FOODS, JSON.stringify(triggerFoods));
+      safeStorage.setItem(STORAGE_KEYS.SKIN_AREAS, JSON.stringify(skinAreasList));
 
       if (!skipCloudPush && getGithubSyncConfig()) {
         clearTimeout(ghSyncTimer);
-        ghSyncTimer = setTimeout(() => pushToGithub(false), 1200);
+        ghSyncTimer = setTimeout(() => { pushToGithub(); }, 900);
       }
     }
 
     // =========================================================
-    // GEMINI API KEY & GITHUB SYNC CONFIG
+    // GEMINI API KEY MANAGEMENT
     // =========================================================
     function getGeminiApiKey() {
       return (safeStorage.getItem(STORAGE_KEYS.GEMINI_KEY) || '').trim();
     }
 
     function toggleGeminiKeyEditor() {
-      const el = document.getElementById('gemini-key-editor');
-      if (!el) return;
-      el.classList.toggle('hidden');
+      const ed = document.getElementById('gemini-key-editor');
       const inp = document.getElementById('gemini-api-key-input');
-      if (inp && !el.classList.contains('hidden')) {
+      if (!ed) return;
+      ed.classList.toggle('hidden');
+      if (!ed.classList.contains('hidden') && inp) {
         inp.value = getGeminiApiKey();
       }
+    }
+
+    function saveGeminiApiKey() {
+      const inp = document.getElementById('gemini-api-key-input');
+      const key = (inp?.value || '').trim();
+      if (!key) {
+        safeStorage.removeItem(STORAGE_KEYS.GEMINI_KEY);
+        updateGeminiKeyBtnStatus(true);
+        showToast('API 키가 삭제되었습니다.');
+        return;
+      }
+      safeStorage.setItem(STORAGE_KEYS.GEMINI_KEY, key);
+      updateGeminiKeyBtnStatus(false);
+      document.getElementById('gemini-key-editor')?.classList.add('hidden');
+      persistAll();
+      showToast('Gemini API 키가 저장되었습니다.');
     }
 
     function updateGeminiKeyBtnStatus(forceShow = false) {
       const btn = document.getElementById('gemini-key-btn');
       if (!btn) return;
       const hasKey = !!getGeminiApiKey();
-      if (forceShow || !hasKey) {
-        btn.classList.remove('hidden');
-        btn.textContent = hasKey ? 'API 키 변경' : 'API 키 설정';
+      if (hasKey && !forceShow) {
+        btn.classList.add('hidden');
       } else {
         btn.classList.remove('hidden');
-        btn.textContent = 'API 키 ✓';
+        btn.textContent = hasKey ? 'API 키 수정' : 'API 키 설정';
       }
     }
 
-    function saveGeminiApiKey() {
-      const inp = document.getElementById('gemini-api-key-input');
-      if (!inp) return;
-      const val = inp.value.trim();
-      if (!val) {
-        safeStorage.removeItem(STORAGE_KEYS.GEMINI_KEY);
-        updateGeminiKeyBtnStatus(true);
-        showToast('API 키가 초기화되었습니다.');
-        return;
-      }
-      safeStorage.setItem(STORAGE_KEYS.GEMINI_KEY, val);
-      document.getElementById('gemini-key-editor')?.classList.add('hidden');
-      updateGeminiKeyBtnStatus(false);
-      persistAll();
-      showToast('Gemini API 키가 저장되었습니다.');
-    }
-
+    // =========================================================
+    // GITHUB REPOSITORY AUTO-SYNC (data.json)
+    // =========================================================
     function getGithubSyncConfig() {
       try {
-        const raw = safeStorage.getItem(STORAGE_KEYS.GH_SYNC);
+        const raw = safeStorage.getItem(STORAGE_KEYS.GH_CONFIG);
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (parsed && parsed.repo && parsed.token) return parsed;
@@ -1007,23 +1029,15 @@
       try {
         const url = new URL(window.location.href);
         const ghParam = url.searchParams.get('gh');
-        const keyParam = url.searchParams.get('gk');
-        let updated = false;
-
         if (ghParam) {
           const decoded = JSON.parse(decodeBase64ToUtf8(ghParam));
-          if (decoded && decoded.repo && decoded.token) {
-            safeStorage.setItem(STORAGE_KEYS.GH_SYNC, JSON.stringify(decoded));
-            updated = true;
+          if (decoded.repo && decoded.token) {
+            safeStorage.setItem(STORAGE_KEYS.GH_CONFIG, JSON.stringify({ repo: decoded.repo, token: decoded.token }));
           }
-        }
-        if (keyParam) {
-          safeStorage.setItem(STORAGE_KEYS.GEMINI_KEY, keyParam.trim());
-          updated = true;
-        }
-        if (updated) {
+          if (decoded.geminiKey) {
+            safeStorage.setItem(STORAGE_KEYS.GEMINI_KEY, decoded.geminiKey);
+          }
           url.searchParams.delete('gh');
-          url.searchParams.delete('gk');
           window.history.replaceState({}, '', url.toString());
         }
       } catch (e) {}
@@ -1033,128 +1047,85 @@
       const panel = document.getElementById('gh-sync-panel');
       if (!panel) return;
       panel.classList.toggle('hidden');
-      const cfg = getGithubSyncConfig();
-      if (cfg && !panel.classList.contains('hidden')) {
-        document.getElementById('gh-repo-input').value = cfg.repo;
-        document.getElementById('gh-token-input').value = cfg.token;
+      if (!panel.classList.contains('hidden')) {
+        const cfg = getGithubSyncConfig();
+        if (cfg) {
+          document.getElementById('gh-repo-input').value = cfg.repo;
+          document.getElementById('gh-token-input').value = cfg.token;
+        }
       }
     }
 
-    function updateGithubSyncUI(statusText = null) {
+    function saveGithubSyncConfig() {
+      const repo = (document.getElementById('gh-repo-input')?.value || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '');
+      const token = (document.getElementById('gh-token-input')?.value || '').trim();
+      if (!repo || !token) {
+        showToast('저장소 경로와 GitHub 토큰을 모두 입력해 주세요.', 'error');
+        return;
+      }
+      safeStorage.setItem(STORAGE_KEYS.GH_CONFIG, JSON.stringify({ repo, token }));
+      updateGithubSyncUI('연동 설정됨');
+      pullFromGithub(true);
+    }
+
+    function updateGithubSyncUI(statusText) {
       const badge = document.getElementById('gh-sync-badge-text');
       const label = document.getElementById('gh-last-sync-label');
       const cfg = getGithubSyncConfig();
+
       if (badge) {
-        if (!cfg) {
-          badge.classList.add('hidden');
+        if (isGhSyncing) {
+          badge.textContent = '..';
+          badge.className = 'text-[10px] font-bold text-amber-600';
+        } else if (cfg) {
+          badge.textContent = '✓';
+          badge.className = 'text-[10px] font-bold text-sage-600';
         } else {
-          badge.classList.remove('hidden');
-          badge.textContent = isGhSyncing ? '..' : '✓';
-          badge.className = isGhSyncing
-            ? 'text-[10px] font-bold text-rosebeige-600'
-            : 'text-[10px] font-bold text-sage-600';
+          badge.className = 'hidden';
         }
       }
       if (label && statusText) {
         label.textContent = statusText;
+      } else if (label && cfg && !statusText) {
+        label.textContent = `연동됨 (${cfg.repo})`;
       }
-    }
-
-    async function saveGithubSyncConfig() {
-      const repo = (document.getElementById('gh-repo-input')?.value || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '');
-      const token = (document.getElementById('gh-token-input')?.value || '').trim();
-      if (!repo || !token) {
-        showToast('저장소 경로(예: user/repo)와 토큰을 모두 입력해주세요.', 'error');
-        return;
-      }
-      safeStorage.setItem(STORAGE_KEYS.GH_SYNC, JSON.stringify({ repo, token }));
-      updateGithubSyncUI('연결 확인 중...');
-      await pullFromGithub(true);
     }
 
     function copyGithubSyncLink() {
       const cfg = getGithubSyncConfig();
       if (!cfg) {
-        showToast('먼저 GitHub 저장소와 토큰을 저장해주세요.', 'error');
+        showToast('먼저 GitHub 저장소 연동을 저장해 주세요.', 'error');
         return;
       }
+      const payload = { repo: cfg.repo, token: cfg.token, geminiKey: getGeminiApiKey() || '' };
       const url = new URL(window.location.href);
-      url.searchParams.set('gh', encodeUtf8ToBase64(JSON.stringify(cfg)));
-      const gk = getGeminiApiKey();
-      if (gk) url.searchParams.set('gk', gk);
-
-      const textArea = document.createElement('textarea');
-      textArea.value = url.toString();
-      document.body.appendChild(textArea);
-      textArea.select();
+      url.searchParams.set('gh', encodeUtf8ToBase64(JSON.stringify(payload)));
+      const ta = document.createElement('textarea');
+      ta.value = url.toString();
+      document.body.appendChild(ta);
+      ta.select();
       document.execCommand('copy');
-      document.body.removeChild(textArea);
-      showToast('다른 기기 자동 연결 링크가 복사되었습니다.');
+      document.body.removeChild(ta);
+      showToast('다른 기기용 자동 연동 링크가 복사되었습니다.');
     }
 
-    async function pullFromGithub(notify = false) {
-      const cfg = getGithubSyncConfig();
-      if (!cfg) return;
-      isGhSyncing = true;
-      updateGithubSyncUI('동기화 중...');
-      try {
-        const apiUrl = `https://api.github.com/repos/${cfg.repo}/contents/data.json?t=${Date.now()}`;
-        const res = await fetch(apiUrl, {
-          headers: {
-            Authorization: `Bearer ${cfg.token}`,
-            Accept: 'application/vnd.github+json'
-          }
-        });
-        if (res.status === 404) {
-          isGhSyncing = false;
-          await pushToGithub(notify);
-          return;
-        }
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const meta = await res.json();
-        const parsed = JSON.parse(decodeBase64ToUtf8(meta.content || ''));
-        if (Array.isArray(parsed.dailyLogs)) dailyLogs = parsed.dailyLogs;
-        if (Array.isArray(parsed.labResults)) labResults = parsed.labResults;
-        if (Array.isArray(parsed.periodCycles)) periodCycles = parsed.periodCycles;
-        if (Array.isArray(parsed.triggerFoods) && parsed.triggerFoods.length) triggerFoods = parsed.triggerFoods;
-        if (Array.isArray(parsed.skinAreasList) && parsed.skinAreasList.length) skinAreasList = parsed.skinAreasList;
-        if (typeof parsed.geminiApiKey === 'string' && parsed.geminiApiKey.trim()) {
-          safeStorage.setItem(STORAGE_KEYS.GEMINI_KEY, parsed.geminiApiKey.trim());
-          updateGeminiKeyBtnStatus(false);
-        }
-        persistAll(true);
-        updateDailyAutoCycleBadge();
-        updateLabCycleDayPreview();
-        renderAll();
-        isGhSyncing = false;
-        const nowStr = new Date().toTimeString().slice(0, 5);
-        updateGithubSyncUI(`동기화 완료 (${nowStr})`);
-        if (notify) showToast('GitHub에서 최신 데이터를 불러왔습니다.');
-      } catch (err) {
-        isGhSyncing = false;
-        updateGithubSyncUI('동기화 오류');
-        if (notify) showToast('GitHub 동기화에 실패했습니다. 저장소명과 토큰 권한을 확인하세요.', 'error');
-      }
-    }
-
-    async function pushToGithub(notify = false) {
+    async function pushToGithub() {
       const cfg = getGithubSyncConfig();
       if (!cfg) return;
       isGhSyncing = true;
       updateGithubSyncUI('저장 중...');
+
       try {
         const apiUrl = `https://api.github.com/repos/${cfg.repo}/contents/data.json`;
         let sha = null;
         const getRes = await fetch(`${apiUrl}?t=${Date.now()}`, {
-          headers: {
-            Authorization: `Bearer ${cfg.token}`,
-            Accept: 'application/vnd.github+json'
-          }
+          headers: { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json' }
         });
         if (getRes.ok) {
           const meta = await getRes.json();
           sha = meta.sha;
         }
+
         const body = {
           message: `Sync tracker data (${new Date().toISOString()})`,
           content: encodeUtf8ToBase64(JSON.stringify(buildFullBackupPayload(), null, 2))
@@ -1171,117 +1142,85 @@
           body: JSON.stringify(body)
         });
         if (!putRes.ok) throw new Error(`HTTP ${putRes.status}`);
+
         isGhSyncing = false;
-        const nowStr = new Date().toTimeString().slice(0, 5);
-        updateGithubSyncUI(`동기화 완료 (${nowStr})`);
-        if (notify) showToast('GitHub에 데이터가 저장되었습니다.');
+        const now = new Date();
+        updateGithubSyncUI(`동기화 완료 (${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')})`);
       } catch (err) {
         isGhSyncing = false;
-        updateGithubSyncUI('저장 실패');
-        if (notify) showToast('GitHub 저장에 실패했습니다.', 'error');
+        updateGithubSyncUI('동기화 오류');
+      }
+    }
+
+    async function pullFromGithub(notify = false) {
+      const cfg = getGithubSyncConfig();
+      if (!cfg) return;
+      isGhSyncing = true;
+      updateGithubSyncUI('불러오는 중...');
+
+      try {
+        const apiUrl = `https://api.github.com/repos/${cfg.repo}/contents/data.json?t=${Date.now()}`;
+        const res = await fetch(apiUrl, {
+          headers: { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json' }
+        });
+        if (res.status === 404) {
+          isGhSyncing = false;
+          await pushToGithub();
+          if (notify) showToast('새 data.json 파일을 생성하여 동기화했습니다.');
+          return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const meta = await res.json();
+        const parsed = JSON.parse(decodeBase64ToUtf8(meta.content || ''));
+
+        if (Array.isArray(parsed.dailyLogs)) dailyLogs = parsed.dailyLogs;
+        if (Array.isArray(parsed.labResults)) labResults = parsed.labResults;
+        if (Array.isArray(parsed.periodCycles)) periodCycles = parsed.periodCycles;
+        if (Array.isArray(parsed.triggerFoods) && parsed.triggerFoods.length) triggerFoods = parsed.triggerFoods;
+        if (Array.isArray(parsed.skinAreasList) && parsed.skinAreasList.length) skinAreasList = parsed.skinAreasList;
+        if (typeof parsed.geminiApiKey === 'string' && parsed.geminiApiKey.trim()) {
+          safeStorage.setItem(STORAGE_KEYS.GEMINI_KEY, parsed.geminiApiKey.trim());
+          updateGeminiKeyBtnStatus(false);
+        }
+
+        persistAll(true);
+        updateDailyAutoCycleBadge();
+        updateLabCycleDayPreview();
+        renderAll();
+
+        isGhSyncing = false;
+        const now = new Date();
+        updateGithubSyncUI(`최신 동기화 (${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')})`);
+        if (notify) showToast('GitHub에서 최신 데이터를 불러왔습니다.');
+      } catch (err) {
+        isGhSyncing = false;
+        updateGithubSyncUI('불러오기 오류');
+        if (notify) showToast('GitHub 동기화에 실패했습니다. 저장소와 토큰을 확인해 주세요.', 'error');
       }
     }
 
     // =========================================================
-    // RETROGRADE MENSTRUAL CYCLE CALCULATOR
+    // RETROGRADE MENSTRUAL CYCLE CALCULATION & PERIOD MANAGER
     // =========================================================
-    function calculateCycleStatusForDate(dateStr) {
-      if (!dateStr || !periodCycles.length) {
-        return { phase: '미등록', cycleDay: null, badge: '생리 기간 미등록', tone: 'neutral' };
-      }
-      const sorted = [...periodCycles].sort((a, b) => a.startDate.localeCompare(b.startDate));
-      const targetTs = new Date(dateStr + 'T00:00:00').getTime();
-
-      for (const c of sorted) {
-        const sTs = new Date(c.startDate + 'T00:00:00').getTime();
-        const eTs = new Date((c.endDate || c.startDate) + 'T00:00:00').getTime();
-        if (targetTs >= sTs && targetTs <= eTs) {
-          const day = Math.floor((targetTs - sTs) / 86400000) + 1;
-          return { phase: '월경기', cycleDay: day, badge: `월경기 · ${day}일차`, tone: 'rose' };
-        }
-      }
-
-      let prevStart = null;
-      let nextStart = null;
-      for (const c of sorted) {
-        const sTs = new Date(c.startDate + 'T00:00:00').getTime();
-        if (sTs <= targetTs) prevStart = c;
-        else if (!nextStart) nextStart = c;
-      }
-
-      if (nextStart) {
-        const nextTs = new Date(nextStart.startDate + 'T00:00:00').getTime();
-        const daysBeforeNext = Math.round((nextTs - targetTs) / 86400000);
-        const cycleDay = prevStart
-          ? Math.floor((targetTs - new Date(prevStart.startDate + 'T00:00:00').getTime()) / 86400000) + 1
-          : null;
-        if (daysBeforeNext >= 1 && daysBeforeNext <= 14) {
-          return {
-            phase: '황체기(생리전)',
-            cycleDay,
-            badge: `황체기 · 다음 생리 D-${daysBeforeNext}`,
-            tone: 'amber'
-          };
-        }
-        if (daysBeforeNext >= 15 && daysBeforeNext <= 17) {
-          return {
-            phase: '배란기',
-            cycleDay,
-            badge: `배란기 추정 (D-${daysBeforeNext})`,
-            tone: 'sage'
-          };
-        }
-      }
-
-      if (prevStart) {
-        const sTs = new Date(prevStart.startDate + 'T00:00:00').getTime();
-        const cycleDay = Math.floor((targetTs - sTs) / 86400000) + 1;
-        if (cycleDay <= 14) {
-          return { phase: '난포기', cycleDay, badge: `난포기 · 주기 ${cycleDay}일차`, tone: 'sage' };
-        }
-        if (cycleDay <= 28) {
-          return { phase: '황체기(생리전)', cycleDay, badge: `황체기 추정 · 주기 ${cycleDay}일차`, tone: 'amber' };
-        }
-        return { phase: '주기 지연기', cycleDay, badge: `주기 지연 · ${cycleDay}일차`, tone: 'neutral' };
-      }
-
-      return { phase: '난포기', cycleDay: null, badge: '생리 전 주기', tone: 'neutral' };
-    }
-
-    function updateDailyAutoCycleBadge() {
-      const dateVal = document.getElementById('log-date')?.value;
-      const badgeEl = document.getElementById('daily-auto-cycle-badge');
-      if (!badgeEl) return;
-      const info = calculateCycleStatusForDate(dateVal);
-      badgeEl.innerHTML = `<span>${info.badge}</span><span class="text-[10px] opacity-75">${info.phase}</span>`;
-    }
-
-    function updateLabCycleDayPreview() {
-      const dateVal = document.getElementById('lab-date')?.value;
-      const el = document.getElementById('lab-cycle-preview');
-      if (!el) return;
-      const info = calculateCycleStatusForDate(dateVal);
-      el.textContent = info.badge;
-    }
-
     function addPeriodCycle(e) {
       e.preventDefault();
-      const startDate = document.getElementById('period-start-input').value;
-      const endDate = document.getElementById('period-end-input').value;
-      if (!startDate || !endDate) return;
-      if (endDate < startDate) {
-        showToast('종료일이 시작일보다 빠를 수 없습니다.', 'error');
+      const start = document.getElementById('period-start-input')?.value;
+      const end = document.getElementById('period-end-input')?.value;
+      if (!start || !end) return;
+      if (end < start) {
+        showToast('생리 종료일은 시작일 이후여야 합니다.', 'error');
         return;
       }
-      periodCycles.push({ id: 'cyc_' + Date.now(), startDate, endDate });
-      periodCycles.sort((a, b) => b.startDate.localeCompare(a.startDate));
+      periodCycles.push({ id: 'cyc_' + Date.now(), start, end });
+      periodCycles.sort((a, b) => b.start.localeCompare(a.start));
       persistAll();
       document.getElementById('period-start-input').value = '';
       document.getElementById('period-end-input').value = '';
       updateDailyAutoCycleBadge();
       updateLabCycleDayPreview();
       renderAll();
-      showToast('생리 기간이 등록되어 주기가 자동 재계산되었습니다.');
+      showToast(`${start} ~ ${end} 생리 기간이 등록되었습니다.`);
     }
 
     function deletePeriodCycle(id) {
@@ -1297,91 +1236,103 @@
       const el = document.getElementById('period-cycles-list');
       if (!el) return;
       if (!periodCycles.length) {
-        el.innerHTML = `<span class="text-xs text-charcoal-600">등록된 생리 기간이 없습니다. 위에서 시작일과 종료일을 추가해 주세요.</span>`;
+        el.innerHTML = `<span class="text-xs text-charcoal-600">등록된 생리 기간이 없습니다. 위에서 시작일과 종료일을 입력해 주세요.</span>`;
         return;
       }
-      const sorted = [...periodCycles].sort((a, b) => b.startDate.localeCompare(a.startDate));
-      el.innerHTML = sorted.map((c, idx) => {
-        const nextNewer = sorted[idx - 1];
-        let intervalText = '';
-        if (nextNewer) {
-          const diff = Math.round((new Date(nextNewer.startDate + 'T00:00:00') - new Date(c.startDate + 'T00:00:00')) / 86400000);
-          if (diff > 0) intervalText = ` · 주기 ${diff}일`;
-        }
+      const sorted = [...periodCycles].sort((a, b) => b.start.localeCompare(a.start));
+      el.innerHTML = sorted.map(c => {
+        const days = Math.round((new Date(c.end + 'T00:00:00') - new Date(c.start + 'T00:00:00')) / 86400000) + 1;
         return `
-          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rosebeige-100/80 border border-rosebeige-200 text-xs">
-            <span class="font-semibold text-charcoal-900">${c.startDate} ~ ${c.endDate}</span>
-            <span class="text-[11px] text-rosebeige-600 font-medium">${intervalText}</span>
-            <button type="button" onclick="deletePeriodCycle('${c.id}')" class="text-charcoal-600 hover:text-rosebeige-600 ml-1">✕</button>
-          </div>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rosebeige-100/80 border border-rosebeige-200 text-xs text-charcoal-800">
+            <span class="font-semibold text-rosebeige-600">${c.start} ~ ${c.end}</span>
+            <span class="text-[11px] text-charcoal-600">(${days}일간)</span>
+            <button type="button" onclick="deletePeriodCycle('${c.id}')" class="text-rosebeige-600 hover:font-bold ml-1">✕</button>
+          </span>
         `;
       }).join('');
     }
 
-    // =========================================================
-    // SKIN PHOTO GRADING (ORIGINAL / HEIC GEMINI + LOCAL EI)
-    // =========================================================
-    function fileToBase64(file) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const res = String(reader.result || '');
-          const commaIdx = res.indexOf(',');
-          resolve(commaIdx >= 0 ? res.slice(commaIdx + 1) : res);
-        };
-        reader.onerror = () => reject(new Error('파일 읽기 실패'));
-        reader.readAsDataURL(file);
-      });
+    function calculateCycleStatusForDate(targetDateStr) {
+      if (!targetDateStr || !periodCycles.length) {
+        return { day: null, phase: '주기 미설정', badge: '생리 기간 미등록' };
+      }
+      const targetTs = new Date(targetDateStr + 'T00:00:00').getTime();
+      const sortedAsc = [...periodCycles].sort((a, b) => a.start.localeCompare(b.start));
+
+      // Check if inside an active menstruation window
+      for (const c of sortedAsc) {
+        const sTs = new Date(c.start + 'T00:00:00').getTime();
+        const eTs = new Date(c.end + 'T00:00:00').getTime();
+        if (targetTs >= sTs && targetTs <= eTs) {
+          const day = Math.floor((targetTs - sTs) / 86400000) + 1;
+          return { day, phase: '생리기', badge: `주기 ${day}일차 · 생리기` };
+        }
+      }
+
+      // Check retrograde (1~14 days before next period start -> Luteal phase)
+      const nextPeriod = sortedAsc.find(c => new Date(c.start + 'T00:00:00').getTime() > targetTs);
+      const prevPeriods = sortedAsc.filter(c => new Date(c.start + 'T00:00:00').getTime() <= targetTs);
+      const lastPeriod = prevPeriods[prevPeriods.length - 1];
+
+      const cycleDay = lastPeriod
+        ? Math.floor((targetTs - new Date(lastPeriod.start + 'T00:00:00').getTime()) / 86400000) + 1
+        : null;
+
+      if (nextPeriod) {
+        const daysUntilNext = Math.round((new Date(nextPeriod.start + 'T00:00:00').getTime() - targetTs) / 86400000);
+        if (daysUntilNext >= 1 && daysUntilNext <= 14) {
+          const prefix = cycleDay ? `주기 ${cycleDay}일차 · ` : '';
+          return { day: cycleDay, phase: '황체기 (역산)', badge: `${prefix}황체기 (D-${daysUntilNext})` };
+        }
+      }
+
+      if (cycleDay) {
+        const phase = cycleDay <= 13 ? '난포기' : (cycleDay <= 16 ? '배란기 추정' : '난포기 지연');
+        return { day: cycleDay, phase, badge: `주기 ${cycleDay}일차 · ${phase}` };
+      }
+
+      return { day: null, phase: '이전 주기', badge: '첫 생리 기록 이전' };
     }
 
-    function loadResizedImageElement(file, maxSide = 1024) {
-      return new Promise(async (resolve, reject) => {
-        let targetBlob = file;
-        const isHeic = /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name || '');
+    function updateDailyAutoCycleBadge() {
+      const dateStr = document.getElementById('log-date')?.value;
+      const badgeEl = document.getElementById('daily-auto-cycle-badge');
+      if (!badgeEl) return;
+      const info = calculateCycleStatusForDate(dateStr);
+      badgeEl.innerHTML = `<span>${info.badge}</span>`;
+    }
 
-        try {
-          if (typeof createImageBitmap === 'function') {
-            const bmp = await createImageBitmap(targetBlob);
-            const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
-            const w = Math.max(1, Math.round(bmp.width * scale));
-            const h = Math.max(1, Math.round(bmp.height * scale));
+    function updateLabCycleDayPreview() {
+      const dateStr = document.getElementById('lab-date')?.value;
+      const previewEl = document.getElementById('lab-cycle-preview');
+      if (!previewEl) return;
+      const info = calculateCycleStatusForDate(dateStr);
+      previewEl.textContent = info.badge;
+    }
+
+    // =========================================================
+    // SKIN PHOTO GRADING (ORIGINAL/HEIC GEMINI VISION + LOCAL EI)
+    // =========================================================
+    function loadResizedImageElement(file, maxDim = 1024) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+            const w = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+            const h = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
             const canvas = document.createElement('canvas');
             canvas.width = w;
             canvas.height = h;
             const ctx = canvas.getContext('2d');
-            ctx.drawImage(bmp, 0, 0, w, h);
-            bmp.close();
-            resolve({ canvas, width: w, height: h });
-            return;
-          }
-        } catch (err) {
-          if (isHeic && typeof heic2any === 'function') {
-            try {
-              const converted = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.85 });
-              targetBlob = Array.isArray(converted) ? converted[0] : converted;
-            } catch (convErr) {
-              reject(convErr);
-              return;
-            }
-          } else if (isHeic) {
+            ctx.drawImage(img, 0, 0, w, h);
+            URL.revokeObjectURL(url);
+            resolve(canvas);
+          } catch (err) {
+            URL.revokeObjectURL(url);
             reject(err);
-            return;
           }
-        }
-
-        const url = URL.createObjectURL(targetBlob);
-        const img = new Image();
-        img.onload = () => {
-          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-          const w = Math.max(1, Math.round(img.width * scale));
-          const h = Math.max(1, Math.round(img.height * scale));
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          URL.revokeObjectURL(url);
-          resolve({ canvas, width: w, height: h });
         };
         img.onerror = () => {
           URL.revokeObjectURL(url);
@@ -1391,70 +1342,78 @@
       });
     }
 
-    function createPlaceholderThumbDataUrl(labelText = 'HEIC') {
-      const c = document.createElement('canvas');
-      c.width = 240;
-      c.height = 240;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#F8ECE9';
-      ctx.fillRect(0, 0, 240, 240);
-      ctx.fillStyle = '#A66153';
-      ctx.font = 'bold 22px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(labelText, 120, 115);
-      ctx.font = '13px sans-serif';
-      ctx.fillText('AI 원본 판독 완료', 120, 142);
-      return c.toDataURL('image/jpeg', 0.75);
+    function canvasToThumbnailDataUrl(canvas, thumbDim = 280) {
+      const scale = Math.min(1, thumbDim / Math.max(canvas.width || 1, canvas.height || 1));
+      const w = Math.max(1, Math.round(canvas.width * scale));
+      const h = Math.max(1, Math.round(canvas.height * scale));
+      const thumbCanvas = document.createElement('canvas');
+      thumbCanvas.width = w;
+      thumbCanvas.height = h;
+      thumbCanvas.getContext('2d').drawImage(canvas, 0, 0, w, h);
+      return thumbCanvas.toDataURL('image/jpeg', 0.78);
     }
 
-    function analyzeCanvasErythemaLocal(canvas) {
-      const ctx = canvas.getContext('2d');
-      const w = canvas.width;
-      const h = canvas.height;
-      const data = ctx.getImageData(0, 0, w, h).data;
-      let eiSum = 0;
-      let skinCount = 0;
-      let lesionPixels = 0;
+    function createHeicFallbackPlaceholderThumb(areaLabel = '피부') {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><rect width="200" height="200" fill="#F8ECE9"/><text x="100" y="95" text-anchor="middle" fill="#A66153" font-size="16" font-weight="bold" font-family="sans-serif">HEIC 원판 판독</text><text x="100" y="120" text-anchor="middle" fill="#5A5550" font-size="13" font-family="sans-serif">${areaLabel}</text></svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
 
-      for (let i = 0; i < data.length; i += 16) {
-        const r = data[i];
-        const g = data[i + 1];
-        const b = data[i + 2];
-        if (r > 75 && g > 40 && b > 25 && r > g && r > b) {
-          const ei = r / Math.max(1, (g + b) / 2);
+    function analyzeCanvasLocally(canvas) {
+      const ctx = canvas.getContext('2d');
+      const { width, height } = canvas;
+      const imgData = ctx.getImageData(0, 0, width, height).data;
+
+      let skinPixels = 0;
+      let eiSum = 0;
+      let inflamedPixels = 0;
+
+      for (let i = 0; i < imgData.length; i += 16) {
+        const r = imgData[i];
+        const g = imgData[i + 1];
+        const b = imgData[i + 2];
+        if (r > 75 && g > 40 && b > 25 && r > g && r > b && Math.abs(r - g) > 12) {
+          skinPixels++;
+          const gbAvg = Math.max(1, (g + b) / 2);
+          const ei = r / gbAvg;
           eiSum += ei;
-          skinCount++;
-          if (ei > 1.48) lesionPixels++;
+          if (ei > 1.48) inflamedPixels++;
         }
       }
-      const avgEi = skinCount > 0 ? eiSum / skinCount : 1.15;
-      const lesionRatio = skinCount > 0 ? lesionPixels / skinCount : 0;
-      const estLesions = Math.min(45, Math.round(lesionRatio * 180));
+
+      if (skinPixels === 0) {
+        return { area: '양볼', iga: 1, lesions: 2, ei: 1.25, gagsSeverity: 1, aiGraded: false };
+      }
+
+      const avgEi = Number((eiSum / skinPixels).toFixed(2));
+      const inflamedRatio = inflamedPixels / skinPixels;
+      const lesions = Math.max(0, Math.round(inflamedRatio * 140));
+
       let iga = 0;
-      if (estLesions >= 22 || avgEi > 1.52) iga = 4;
-      else if (estLesions >= 12 || avgEi > 1.42) iga = 3;
-      else if (estLesions >= 5 || avgEi > 1.33) iga = 2;
-      else if (estLesions >= 1 || avgEi > 1.25) iga = 1;
+      if (inflamedRatio >= 0.14 || lesions >= 22) iga = 4;
+      else if (inflamedRatio >= 0.08 || lesions >= 12) iga = 3;
+      else if (inflamedRatio >= 0.035 || lesions >= 5) iga = 2;
+      else if (inflamedRatio >= 0.01 || lesions >= 1) iga = 1;
 
       return {
-        area: '우측 볼',
+        area: '양볼',
         iga,
-        lesions: estLesions,
-        ei: Number(avgEi.toFixed(2)),
+        lesions,
+        ei: avgEi,
+        gagsSeverity: iga,
         aiGraded: false
       };
     }
 
-    async function analyzeSkinWithGeminiVision(base64Data, mimeType) {
-      const apiKey = getGeminiApiKey();
-      if (!apiKey) return null;
-
-      const prompt = `당신은 피부과 임상 연구 보조 AI입니다. 업로드된 피부 사진을 정밀 판독하여 아래 JSON 형식으로만 응답하세요.
-- area: 사진 속 주요 부위명 ("이마", "우측 볼", "좌측 볼", "코", "턱선", "입 주변", "등", "가슴" 중 가장 가까운 것 1개)
-- iga: Investigator's Global Assessment 여드름 중증도 등급 (0=깨끗함, 1=거의 깨끗함/소수 면포, 2=경증/면포와 소수 구진, 3=중등도/다수 구진·농포, 4=중증/심한 염증·결절)
-- lesions: 탐지된 면포·구진·농포 총 개수 (정수)
-- ei: 피부 홍반 정도 추정치 (1.10 ~ 1.70 사이 소수)
-반드시 유효한 JSON 객체 하나만 출력하세요.`;
+    async function analyzeSkinWithGeminiVision(base64Data, mimeType, apiKey) {
+      const prompt = `당신은 피부과 여드름 임상 중증도 평가(IGA 및 GAGS) 전문 비전 모델입니다.
+첨부된 피부 사진을 분석하여 다음 JSON 스키마로만 정확히 응답하세요:
+{
+  "area": "이마, 양볼, 코, 턱선, 등 중 가장 잘 보이는 주요 부위 1개",
+  "iga": 0에서 4 사이의 정수 (0: 깨끗함, 1: 거의 깨끗함/소수 면포, 2: 경증/구진·면포 다수, 3: 중등도/염증성 구진·농포 다수, 4: 중증/결절·낭종 동반),
+  "lesions": 탐지된 총 여드름 병변(면포·구진·농포·결절) 정수 개수,
+  "ei": 피부 홍반 지수 추정치 (1.10 ~ 1.90 사이 소수점 둘째자리),
+  "gagsSeverity": 해당 부위의 GAGS 강도 점수 (0: 없음, 1: 면포, 2: 구진, 3: 농포, 4: 결절)
+}`;
 
       const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
       const res = await fetch(url, {
@@ -1467,87 +1426,82 @@
               { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64Data } }
             ]
           }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: 'application/json'
-          }
+          generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
         })
       });
 
-      if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`Gemini Vision HTTP ${res.status}`);
       const json = await res.json();
-      const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      const cleaned = rawText.replace(/```json|```/g, '').trim();
-      const parsed = JSON.parse(cleaned);
+      const raw = (json?.candidates?.[0]?.content?.parts?.[0]?.text || '').replace(/```json|```/g, '').trim();
+      const parsed = JSON.parse(raw);
+
       return {
-        area: skinAreasList.includes(parsed.area) ? parsed.area : '우측 볼',
-        iga: Math.max(0, Math.min(4, Number(parsed.iga) || 0)),
+        area: skinAreasList.includes(parsed.area) ? parsed.area : (parsed.area || '양볼'),
+        iga: Math.max(0, Math.min(4, Math.round(Number(parsed.iga) || 0))),
         lesions: Math.max(0, Math.round(Number(parsed.lesions) || 0)),
-        ei: Number((Number(parsed.ei) || 1.25).toFixed(2)),
+        ei: Number(parsed.ei) || 1.32,
+        gagsSeverity: Math.max(0, Math.min(4, Math.round(Number(parsed.gagsSeverity ?? parsed.iga) || 0))),
         aiGraded: true
       };
     }
 
     async function processSingleSkinPhoto(file) {
       const apiKey = getGeminiApiKey();
-      const isHeic = /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name || '');
-      const mimeType = isHeic ? 'image/heic' : (file.type || 'image/jpeg');
+      const isHeic = /\.heic$|\.heif$/i.test(file.name) || /heic|heif/i.test(file.type || '');
+      let canvas = null;
+      let thumbUrl = '';
 
-      let decodedObj = null;
+      // 1) Try native canvas decode first (fast for JPEG/PNG/WebP)
       try {
-        decodedObj = await loadResizedImageElement(file, 1024);
-      } catch (err) {
-        decodedObj = null;
+        canvas = await loadResizedImageElement(file, 1024);
+        thumbUrl = canvasToThumbnailDataUrl(canvas, 280);
+      } catch (e) {
+        // 2) If mobile HEIC fails native decode, try heic2any for preview thumbnail
+        if (isHeic && typeof heic2any === 'function') {
+          try {
+            const convertedBlob = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.8 });
+            const singleBlob = Array.isArray(convertedBlob) ? convertedBlob[0] : convertedBlob;
+            canvas = await loadResizedImageElement(singleBlob, 1024);
+            thumbUrl = canvasToThumbnailDataUrl(canvas, 280);
+          } catch (heicErr) {}
+        }
       }
 
-      let analysis = null;
+      // 3) If API Key exists, send ORIGINAL file directly to Gemini Vision (supports HEIC & full resolution!)
       if (apiKey) {
         try {
-          let b64 = null;
-          let sendMime = mimeType;
+          let b64 = '';
+          let mime = file.type || (isHeic ? 'image/heic' : 'image/jpeg');
           if (file.size <= 18 * 1024 * 1024) {
             b64 = await fileToBase64(file);
-          } else if (decodedObj) {
-            const dataUrl = decodedObj.canvas.toDataURL('image/jpeg', 0.9);
-            b64 = dataUrl.split(',')[1];
-            sendMime = 'image/jpeg';
+          } else if (canvas) {
+            const fullDataUrl = canvas.toDataURL('image/jpeg', 0.92);
+            b64 = fullDataUrl.split(',')[1];
+            mime = 'image/jpeg';
           }
           if (b64) {
-            analysis = await analyzeSkinWithGeminiVision(b64, sendMime);
+            const aiResult = await analyzeSkinWithGeminiVision(b64, mime, apiKey);
+            return {
+              id: 'sp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              dataUrl: thumbUrl || createHeicFallbackPlaceholderThumb(aiResult.area),
+              ...aiResult
+            };
           }
         } catch (aiErr) {
-          console.warn('Gemini 비전 판독 폴백:', aiErr);
+          // Fall back to local canvas analysis if API call fails
         }
       }
 
-      if (!analysis) {
-        if (decodedObj) {
-          analysis = analyzeCanvasErythemaLocal(decodedObj.canvas);
-        } else {
-          throw new Error('이 기기에서 지원하지 않는 사진 형식입니다.');
-        }
+      // 4) Offline / No-Key Local 1024px Analysis Fallback
+      if (!canvas) {
+        throw new Error('이 기기에서 직접 디코딩할 수 없는 이미지 포맷입니다. Gemini API 키를 설정하면 HEIC 원본 판독이 가능합니다.');
       }
 
-      let thumbDataUrl = '';
-      if (decodedObj) {
-        const thumbCanvas = document.createElement('canvas');
-        const scale = Math.min(1, 280 / Math.max(decodedObj.width, decodedObj.height));
-        thumbCanvas.width = Math.max(1, Math.round(decodedObj.width * scale));
-        thumbCanvas.height = Math.max(1, Math.round(decodedObj.height * scale));
-        thumbCanvas.getContext('2d').drawImage(decodedObj.canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
-        thumbDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.72);
-      } else {
-        thumbDataUrl = createPlaceholderThumbDataUrl(isHeic ? 'HEIC' : 'PHOTO');
-      }
-
+      const localResult = analyzeCanvasLocally(canvas);
       return {
-        id: 'photo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-        dataUrl: thumbDataUrl,
-        area: analysis.area,
-        iga: analysis.iga,
-        lesions: analysis.lesions,
-        ei: analysis.ei,
-        aiGraded: analysis.aiGraded
+        id: 'sp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        dataUrl: thumbUrl,
+        ...localResult
       };
     }
 
@@ -1572,27 +1526,31 @@
       if (statusEl) {
         statusEl.textContent = '여러 장 업로드 후 부위를 지정하면 통합 분석합니다';
       }
-      event.target.value = '';
 
       if (successCount > 0) {
         renderSkinPhotosGrid();
         recalculateCombinedSkinGrade();
-        showToast(`${successCount}장의 피부 사진 판독이 완료되었습니다.`);
+        showToast(`피부 사진 ${successCount}장 분석이 완료되었습니다.`);
       }
+      event.target.value = '';
     }
 
-    function updatePhotoArea(photoId, newArea) {
-      const item = currentSkinPhotos.find(p => p.id === photoId);
-      if (item) {
-        item.area = newArea;
+    function updateSkinPhotoArea(photoId, newArea) {
+      const target = currentSkinPhotos.find(p => p.id === photoId);
+      if (target) {
+        target.area = newArea;
         recalculateCombinedSkinGrade();
       }
     }
 
     function removeSingleSkinPhoto(photoId) {
       currentSkinPhotos = currentSkinPhotos.filter(p => p.id !== photoId);
-      renderSkinPhotosGrid();
-      recalculateCombinedSkinGrade();
+      if (!currentSkinPhotos.length) {
+        clearSkinPhoto();
+      } else {
+        renderSkinPhotosGrid();
+        recalculateCombinedSkinGrade();
+      }
     }
 
     function clearSkinPhoto() {
@@ -1601,7 +1559,12 @@
       currentGagsScore = 0;
       currentSkinMetrics = { ei: 0, lesions: 0, aiGraded: false };
       document.getElementById('skin-photo-analysis-box')?.classList.add('hidden');
-      renderSkinPhotosGrid();
+      const grid = document.getElementById('skin-photos-grid');
+      if (grid) grid.innerHTML = '';
+      ['gags-forehead', 'gags-rcheek', 'gags-lcheek', 'gags-nose', 'gags-chin'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '0';
+      });
     }
 
     function renderSkinPhotosGrid() {
@@ -1611,21 +1574,19 @@
 
       if (!currentSkinPhotos.length) {
         box.classList.add('hidden');
-        grid.innerHTML = '';
         return;
       }
 
       box.classList.remove('hidden');
       grid.innerHTML = currentSkinPhotos.map(p => `
-        <div class="relative rounded-xl overflow-hidden border border-rosebeige-200 bg-white p-1.5 space-y-1">
-          <img src="${p.dataUrl}" alt="${p.area}" class="w-full h-24 object-cover rounded-lg" />
-          <button type="button" onclick="removeSingleSkinPhoto('${p.id}')" class="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-charcoal-900/75 text-white text-[10px] flex items-center justify-center">✕</button>
-          <select onchange="updatePhotoArea('${p.id}', this.value)" class="w-full px-1.5 py-1 rounded border border-ivory-300 bg-ivory-50 text-[11px] font-medium">
-            ${skinAreasList.map(a => `<option value="${a}" ${p.area === a ? 'selected' : ''}>${a}</option>`).join('')}
-          </select>
-          <div class="text-[10px] text-charcoal-600 flex justify-between px-0.5">
-            <span>IGA ${p.iga}</span>
-            <span>병변 ${p.lesions}개</span>
+        <div class="relative rounded-xl overflow-hidden border border-rosebeige-200 bg-white shadow-2xs">
+          <img src="${p.dataUrl}" class="w-full h-24 object-cover" alt="${p.area}" />
+          <button type="button" onclick="removeSingleSkinPhoto('${p.id}')" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-charcoal-900/75 text-white text-[10px] flex items-center justify-center hover:bg-rosebeige-600">✕</button>
+          <div class="p-1.5 bg-white flex items-center justify-between gap-1">
+            <select onchange="updateSkinPhotoArea('${p.id}', this.value)" class="text-[10px] font-semibold text-charcoal-800 bg-ivory-50 border border-ivory-200 rounded px-1 py-0.5 flex-1">
+              ${skinAreasList.map(a => `<option value="${a}" ${p.area === a ? 'selected' : ''}>${a}</option>`).join('')}
+            </select>
+            <span class="text-[10px] font-bold text-rosebeige-600 shrink-0">IGA ${p.iga}</span>
           </div>
         </div>
       `).join('');
@@ -1633,61 +1594,73 @@
 
     function recalculateCombinedSkinGrade() {
       if (!currentSkinPhotos.length) return;
-      const maxIga = Math.max(...currentSkinPhotos.map(p => p.iga));
-      const totalLesions = currentSkinPhotos.reduce((acc, p) => acc + (p.lesions || 0), 0);
-      const avgEi = currentSkinPhotos.reduce((acc, p) => acc + (p.ei || 1.2), 0) / currentSkinPhotos.length;
-      const hasAiGraded = currentSkinPhotos.some(p => p.aiGraded);
+
+      const maxIga = Math.max(...currentSkinPhotos.map(p => Number(p.iga) || 0));
+      const totalLesions = currentSkinPhotos.reduce((sum, p) => sum + (Number(p.lesions) || 0), 0);
+      const avgEi = Number((currentSkinPhotos.reduce((sum, p) => sum + (Number(p.ei) || 1.25), 0) / currentSkinPhotos.length).toFixed(2));
+      const anyAi = currentSkinPhotos.some(p => !!p.aiGraded);
 
       currentSkinGrade = maxIga;
-      currentSkinMetrics = {
-        ei: Number(avgEi.toFixed(2)),
-        lesions: totalLesions,
-        aiGraded: hasAiGraded
-      };
+      currentSkinMetrics = { ei: avgEi, lesions: totalLesions, aiGraded: anyAi };
 
-      const zoneMap = { '이마': 'gags-forehead', '우측 볼': 'gags-rcheek', '좌측 볼': 'gags-lcheek', '코': 'gags-nose', '턱선': 'gags-chin', '입 주변': 'gags-chin' };
-      ['gags-forehead', 'gags-rcheek', 'gags-lcheek', 'gags-nose', 'gags-chin'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.value = '0';
-      });
+      // Map detected regions to GAGS zones
+      const zoneScores = { forehead: 0, rcheek: 0, lcheek: 0, nose: 0, chin: 0 };
       currentSkinPhotos.forEach(p => {
-        const selId = zoneMap[p.area];
-        if (selId) {
-          const el = document.getElementById(selId);
-          if (el) el.value = String(Math.max(Number(el.value), p.iga));
+        const sev = Number(p.gagsSeverity ?? p.iga) || 0;
+        if (p.area === '이마') zoneScores.forehead = Math.max(zoneScores.forehead, sev);
+        else if (p.area === '양볼') {
+          zoneScores.rcheek = Math.max(zoneScores.rcheek, sev);
+          zoneScores.lcheek = Math.max(zoneScores.lcheek, sev);
+        } else if (p.area === '코') zoneScores.nose = Math.max(zoneScores.nose, sev);
+        else if (p.area === '턱선') zoneScores.chin = Math.max(zoneScores.chin, sev);
+      });
+
+      const setZone = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
+      setZone('gags-forehead', zoneScores.forehead);
+      setZone('gags-rcheek', zoneScores.rcheek);
+      setZone('gags-lcheek', zoneScores.lcheek);
+      setZone('gags-nose', zoneScores.nose);
+      setZone('gags-chin', zoneScores.chin);
+
+      // Auto-select detected areas in trouble areas chips
+      const currentSelectedAreas = new Set(Array.from(document.querySelectorAll('#skin-areas-group input:checked')).map(el => el.value));
+      currentSkinPhotos.forEach(p => {
+        if ((p.iga > 0 || p.lesions > 0) && skinAreasList.includes(p.area)) {
+          currentSelectedAreas.add(p.area);
         }
       });
+      renderAreaCheckboxes(Array.from(currentSelectedAreas));
 
       recalculateGagsFromZones();
-
-      document.getElementById('clinical-iga-badge').textContent = `IGA Grade ${currentSkinGrade}`;
-      document.getElementById('clinical-metrics-text').textContent = `홍반 지수(EI): ${currentSkinMetrics.ei} · 탐지 병변 수: ${totalLesions}개 (${currentSkinPhotos.length}장 통합)`;
-
-      const geminiBadge = document.getElementById('clinical-gemini-badge');
-      if (geminiBadge) {
-        if (hasAiGraded) geminiBadge.classList.remove('hidden');
-        else geminiBadge.classList.add('hidden');
-      }
-
-      const activeAreas = new Set(currentSkinPhotos.map(p => p.area));
-      document.querySelectorAll('#skin-areas-group input[type="checkbox"]').forEach(cb => {
-        if (activeAreas.has(cb.value)) cb.checked = true;
-      });
     }
 
     function recalculateGagsFromZones() {
-      const f = Number(document.getElementById('gags-forehead')?.value || 0) * 2;
-      const r = Number(document.getElementById('gags-rcheek')?.value || 0) * 2;
-      const l = Number(document.getElementById('gags-lcheek')?.value || 0) * 2;
-      const n = Number(document.getElementById('gags-nose')?.value || 0) * 1;
-      const c = Number(document.getElementById('gags-chin')?.value || 0) * 1;
-      currentGagsScore = f + r + l + n + c;
-      const badge = document.getElementById('clinical-gags-badge');
-      if (badge) badge.textContent = `GAGS ${currentGagsScore}점`;
+      const f = Number(document.getElementById('gags-forehead')?.value || 0);
+      const rc = Number(document.getElementById('gags-rcheek')?.value || 0);
+      const lc = Number(document.getElementById('gags-lcheek')?.value || 0);
+      const n = Number(document.getElementById('gags-nose')?.value || 0);
+      const c = Number(document.getElementById('gags-chin')?.value || 0);
+
+      currentGagsScore = f * 2 + rc * 2 + lc * 2 + n * 1 + c * 1;
+
+      const igaBadge = document.getElementById('clinical-iga-badge');
+      const gagsBadge = document.getElementById('clinical-gags-badge');
+      const geminiBadge = document.getElementById('clinical-gemini-badge');
+      const metricsText = document.getElementById('clinical-metrics-text');
+
+      if (igaBadge) igaBadge.textContent = `IGA Grade ${currentSkinGrade}`;
+      if (gagsBadge) gagsBadge.textContent = `GAGS ${currentGagsScore}점`;
+      if (geminiBadge) {
+        if (currentSkinMetrics.aiGraded) geminiBadge.classList.remove('hidden');
+        else geminiBadge.classList.add('hidden');
+      }
+      if (metricsText) {
+        metricsText.textContent = `홍반 지수(EI): ${currentSkinMetrics.ei || '-'} · 탐지 병변 수: ${currentSkinMetrics.lesions ?? 0}개`;
+      }
     }
 
     // =========================================================
-    // TROUBLE AREAS & FOOD CHECKBOXES
+    // TROUBLE AREAS & FOOD CHECKBOXES (SHADED CHIPS + DND)
     // =========================================================
     function toggleAreaEditor() {
       document.getElementById('area-list-editor')?.classList.toggle('hidden');
@@ -1698,18 +1671,20 @@
       const val = (inp?.value || '').trim();
       if (!val) return;
       if (!skinAreasList.includes(val)) {
+        const selected = Array.from(document.querySelectorAll('#skin-areas-group input:checked')).map(el => el.value);
         skinAreasList.push(val);
         persistAll();
-        renderAreaCheckboxes();
+        renderAreaCheckboxes(selected);
       }
       inp.value = '';
     }
 
     function removeCustomAreaItem(label) {
       if (skinAreasList.length <= 1) return;
+      const selected = Array.from(document.querySelectorAll('#skin-areas-group input:checked')).map(el => el.value).filter(v => v !== label);
       skinAreasList = skinAreasList.filter(a => a !== label);
       persistAll();
-      renderAreaCheckboxes();
+      renderAreaCheckboxes(selected);
     }
 
     function renderAreaCheckboxes(selected = []) {
@@ -1717,19 +1692,27 @@
       const editorTags = document.getElementById('area-editor-tags');
       if (grid) {
         grid.innerHTML = skinAreasList.map(area => `
-          <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-rosebeige-200 bg-white text-xs text-charcoal-800 cursor-pointer hover:bg-rosebeige-100/60 transition">
-            <input type="checkbox" value="${area}" ${selected.includes(area) ? 'checked' : ''} class="rounded text-rosebeige-500 focus:ring-rosebeige-400" />
+          <label class="inline-flex items-center px-3 py-1.5 rounded-xl border border-rosebeige-200 bg-white text-xs font-medium text-charcoal-800 cursor-pointer select-none transition has-[:checked]:bg-rosebeige-500 has-[:checked]:border-rosebeige-500 has-[:checked]:text-white has-[:checked]:font-semibold has-[:checked]:shadow-2xs hover:bg-rosebeige-100/60">
+            <input type="checkbox" value="${area}" ${selected.includes(area) ? 'checked' : ''} class="sr-only" />
             <span>${area}</span>
           </label>
         `).join('');
       }
       if (editorTags) {
-        editorTags.innerHTML = skinAreasList.map(area => `
-          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rosebeige-100 text-[11px] text-charcoal-800">
-            ${area}
-            <button type="button" onclick="removeCustomAreaItem('${area}')" class="text-rosebeige-600 hover:font-bold">✕</button>
+        editorTags.innerHTML = skinAreasList.map((area, idx) => `
+          <span draggable="true" data-dnd-index="${idx}" class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rosebeige-100 text-[11px] text-charcoal-800 cursor-grab active:cursor-grabbing select-none touch-none">
+            <span class="text-rosebeige-500/80 text-[10px] leading-none">⋮⋮</span>
+            <span>${area}</span>
+            <button type="button" onclick="removeCustomAreaItem('${area}')" class="text-rosebeige-600 hover:font-bold ml-0.5">✕</button>
           </span>
         `).join('');
+        attachSortableChipEvents(editorTags, (fromIdx, toIdx) => {
+          const selectedNow = Array.from(document.querySelectorAll('#skin-areas-group input:checked')).map(el => el.value);
+          const [moved] = skinAreasList.splice(fromIdx, 1);
+          skinAreasList.splice(toIdx, 0, moved);
+          persistAll();
+          renderAreaCheckboxes(selectedNow);
+        });
       }
     }
 
@@ -1741,18 +1724,20 @@
       const inp = document.getElementById('new-food-label');
       const val = (inp?.value || '').trim();
       if (!val) return;
+      const selected = Array.from(document.querySelectorAll('#unified-foods-grid input:checked')).map(el => el.value);
       const id = 'food_' + Date.now();
       triggerFoods.push({ id, label: val, negative: true });
       persistAll();
-      renderFoodCheckboxes();
+      renderFoodCheckboxes(selected);
       inp.value = '';
     }
 
     function removeCustomFoodItem(id) {
       if (triggerFoods.length <= 1) return;
+      const selected = Array.from(document.querySelectorAll('#unified-foods-grid input:checked')).map(el => el.value).filter(v => v !== id);
       triggerFoods = triggerFoods.filter(f => f.id !== id);
       persistAll();
-      renderFoodCheckboxes();
+      renderFoodCheckboxes(selected);
     }
 
     function renderFoodCheckboxes(selectedIds = []) {
@@ -1760,20 +1745,87 @@
       const tags = document.getElementById('food-editor-tags');
       if (grid) {
         grid.innerHTML = triggerFoods.map(f => `
-          <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-ivory-300 bg-white text-xs text-charcoal-800 cursor-pointer hover:bg-sage-100/50 transition">
-            <input type="checkbox" value="${f.id}" ${selectedIds.includes(f.id) ? 'checked' : ''} class="rounded text-sage-600 focus:ring-sage-500" />
+          <label class="inline-flex items-center px-3 py-1.5 rounded-xl border border-ivory-300 bg-white text-xs font-medium text-charcoal-800 cursor-pointer select-none transition has-[:checked]:bg-sage-500 has-[:checked]:border-sage-500 has-[:checked]:text-white has-[:checked]:font-semibold has-[:checked]:shadow-2xs hover:bg-sage-100/50">
+            <input type="checkbox" value="${f.id}" ${selectedIds.includes(f.id) ? 'checked' : ''} class="sr-only" />
             <span>${f.label}</span>
           </label>
         `).join('');
       }
       if (tags) {
-        tags.innerHTML = triggerFoods.map(f => `
-          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-ivory-100 text-[11px] text-charcoal-800">
-            ${f.label}
-            <button type="button" onclick="removeCustomFoodItem('${f.id}')" class="text-rosebeige-600 hover:font-bold">✕</button>
+        tags.innerHTML = triggerFoods.map((f, idx) => `
+          <span draggable="true" data-dnd-index="${idx}" class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-ivory-100 border border-ivory-200 text-[11px] text-charcoal-800 cursor-grab active:cursor-grabbing select-none touch-none">
+            <span class="text-charcoal-600/70 text-[10px] leading-none">⋮⋮</span>
+            <span>${f.label}</span>
+            <button type="button" onclick="removeCustomFoodItem('${f.id}')" class="text-rosebeige-600 hover:font-bold ml-0.5">✕</button>
           </span>
         `).join('');
+        attachSortableChipEvents(tags, (fromIdx, toIdx) => {
+          const selectedNow = Array.from(document.querySelectorAll('#unified-foods-grid input:checked')).map(el => el.value);
+          const [moved] = triggerFoods.splice(fromIdx, 1);
+          triggerFoods.splice(toIdx, 0, moved);
+          persistAll();
+          renderFoodCheckboxes(selectedNow);
+        });
       }
+    }
+
+    function attachSortableChipEvents(container, onReorder) {
+      if (!container) return;
+      let dragFromIdx = null;
+      let touchDragEl = null;
+
+      container.querySelectorAll('[data-dnd-index]').forEach(chip => {
+        // Desktop HTML5 Drag & Drop
+        chip.addEventListener('dragstart', (e) => {
+          dragFromIdx = Number(chip.dataset.dndIndex);
+          chip.classList.add('opacity-40');
+          if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+        });
+        chip.addEventListener('dragend', () => {
+          chip.classList.remove('opacity-40');
+          dragFromIdx = null;
+        });
+        chip.addEventListener('dragover', (e) => {
+          e.preventDefault();
+        });
+        chip.addEventListener('drop', (e) => {
+          e.preventDefault();
+          const toIdx = Number(chip.dataset.dndIndex);
+          if (dragFromIdx !== null && dragFromIdx !== toIdx) {
+            onReorder(dragFromIdx, toIdx);
+          }
+        });
+
+        // Mobile Touch Drag & Drop
+        chip.addEventListener('touchstart', (e) => {
+          if (e.target.closest('button')) return;
+          dragFromIdx = Number(chip.dataset.dndIndex);
+          touchDragEl = chip;
+          chip.classList.add('opacity-50', 'scale-95');
+        }, { passive: true });
+
+        chip.addEventListener('touchmove', (e) => {
+          if (dragFromIdx === null) return;
+          e.preventDefault();
+        }, { passive: false });
+
+        chip.addEventListener('touchend', (e) => {
+          if (dragFromIdx === null) return;
+          if (touchDragEl) touchDragEl.classList.remove('opacity-50', 'scale-95');
+          const touch = e.changedTouches && e.changedTouches[0];
+          if (touch) {
+            const targetUnder = document.elementFromPoint(touch.clientX, touch.clientY)?.closest('[data-dnd-index]');
+            if (targetUnder && container.contains(targetUnder)) {
+              const toIdx = Number(targetUnder.dataset.dndIndex);
+              if (dragFromIdx !== toIdx) {
+                onReorder(dragFromIdx, toIdx);
+              }
+            }
+          }
+          dragFromIdx = null;
+          touchDragEl = null;
+        });
+      });
     }
 
     // =========================================================
