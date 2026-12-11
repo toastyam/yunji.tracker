@@ -645,11 +645,11 @@
           </div>
 
           <!-- Auto-fill Lab Results from Uploaded Photo / PDF (AI OCR) -->
-          <div class="mb-4 p-3 rounded-2xl bg-sage-100/70 border border-sage-200 space-y-2">
+          <div class="mb-3.5 p-2.5 sm:p-3 rounded-2xl bg-sage-100/70 border border-sage-200 space-y-2">
             <div class="flex items-center justify-between gap-2">
-              <div>
+              <div class="min-w-0">
                 <span class="text-xs font-bold text-sage-600 block">📄 검사결과지 사진 · PDF 자동 입력</span>
-                <span id="lab-ocr-status" class="text-[11px] text-charcoal-600">결과지 사진(여러 장)이나 PDF를 올리면 기재된 수치만 추출합니다</span>
+                <span id="lab-ocr-status" class="hidden text-[11px] text-charcoal-600 mt-0.5 block"></span>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <button type="button" onclick="toggleGeminiKeyEditor()" id="gemini-key-btn" class="hidden px-2.5 py-1.5 rounded-xl bg-white hover:bg-ivory-100 border border-sage-200 text-charcoal-700 text-[11px] font-semibold transition">
@@ -2329,9 +2329,11 @@
       const extraCount = extraItems.length;
       if (filledCount > 0 || extraCount > 0) {
         const extraMsg = extraCount > 0 ? ` + 기타 ${extraCount}개 항목 OCR 백업 준비됨` : '';
+        statusEl.classList.remove('hidden');
         statusEl.textContent = `확인된 ${filledCount}개 항목(${foundLabels.join(', ')})${extraMsg}`;
         showToast('결과지에서 기재된 수치와 전체 OCR 데이터가 추출되었습니다.');
       } else {
+        statusEl.classList.remove('hidden');
         statusEl.textContent = '결과지에서 일치하는 호르몬·혈당 수치를 찾지 못했습니다.';
         showToast('문서에서 일치하는 수치를 찾지 못했습니다. 직접 입력해주세요.', 'error');
       }
@@ -2343,6 +2345,7 @@
 
       const statusEl = document.getElementById('lab-ocr-status');
       const btnLabel = document.getElementById('lab-ocr-btn-label');
+      statusEl.classList.remove('hidden');
       statusEl.textContent = `결과지 ${files.length}개 파일을 분석 중입니다...`;
       btnLabel.classList.add('opacity-50', 'pointer-events-none');
 
@@ -2453,6 +2456,7 @@
         updateGeminiKeyBtnStatus(true);
         document.getElementById('gemini-key-editor')?.classList.remove('hidden');
         const reason = err?.message ? ` (${err.message})` : '';
+        statusEl.classList.remove('hidden');
         statusEl.textContent = `인식 오류${reason}`;
         showToast(`인식 실패${reason}`, 'error');
       } finally {
