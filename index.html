@@ -8,8 +8,6 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Chart.js for Hormone & Pattern Analytics -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <!-- Tesseract.js for Offline/Fallback OCR when API key is unavailable -->
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- Google Fonts: Inter & Noto Sans KR -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -952,7 +950,8 @@
         labResults,
         periodCycles,
         triggerFoods,
-        skinAreasList
+        skinAreasList,
+        geminiApiKey: getEffectiveGeminiKey()
       };
     }
 
@@ -1148,6 +1147,10 @@
           }
           if (Array.isArray(remoteData.skinAreasList) && remoteData.skinAreasList.length > 0) {
             skinAreasList = remoteData.skinAreasList;
+          }
+          if (typeof remoteData.geminiApiKey === 'string' && remoteData.geminiApiKey.trim()) {
+            safeStorage.setItem(STORAGE_KEYS.GEMINI_KEY, remoteData.geminiApiKey.trim());
+            updateGeminiKeyBtnStatus(false);
           }
 
           persistAll(true);
@@ -2266,17 +2269,15 @@
       if (!val) {
         safeStorage.removeItem(STORAGE_KEYS.GEMINI_KEY);
         updateGeminiKeyBtnStatus(true);
+        if (getGithubSyncConfig()) scheduleGithubAutoPush();
         showToast('저장된 API 키가 초기화되었습니다.');
-        return;
-      }
-      if (val.startsWith('AQ.')) {
-        showToast('AQ. 키는 브라우저에서 CORS 차단됩니다. AI Studio에서 AIzaSy... 키를 발급받아 입력해주세요.', 'error');
         return;
       }
       safeStorage.setItem(STORAGE_KEYS.GEMINI_KEY, val);
       updateGeminiKeyBtnStatus(false);
       document.getElementById('gemini-key-editor')?.classList.add('hidden');
-      showToast('API 키가 저장되었습니다. 이제 결과지 업로드를 사용하실 수 있습니다.');
+      if (getGithubSyncConfig()) scheduleGithubAutoPush();
+      showToast('API 키가 저장 및 동기화되었습니다.');
     }
 
     function applyParsedLabDataToForm(parsed, files, statusEl) {
@@ -2361,55 +2362,6 @@
       }
     }
 
-    async function runLocalTesseractLabFallback(files, statusEl) {
-      if (!window.Tesseract) {
-        throw new Error('Offline OCR library not loaded');
-      }
-      const imageFiles = files.filter(f => (f.type || '').startsWith('image/'));
-      if (!imageFiles.length) {
-        throw new Error('PDF는 AIzaSy API 키가 필요합니다.');
-      }
-
-      let combinedText = '';
-      for (let i = 0; i < imageFiles.length; i++) {
-        statusEl.textContent = `내장 OCR 엔진으로 이미지 ${i + 1}/${imageFiles.length} 판독 중...`;
-        const ret = await Tesseract.recognize(imageFiles[i], 'kor+eng');
-        combinedText += '\n' + (ret?.data?.text || '');
-      }
-
-      const extractNumAfter = (patterns) => {
-        for (const regex of patterns) {
-          const m = combinedText.match(regex);
-          if (m && m[1] && !isNaN(Number(m[1]))) {
-            return Number(m[1]);
-          }
-        }
-        return null;
-      };
-
-      const dateMatch = combinedText.match(/(20\d{2})[-./](\d{1,2})[-./](\d{1,2})/);
-      const parsedDate = dateMatch
-        ? `${dateMatch[1]}-${String(dateMatch[2]).padStart(2, '0')}-${String(dateMatch[3]).padStart(2, '0')}`
-        : null;
-
-      return {
-        date: parsedDate,
-        hospital: null,
-        lh: extractNumAfter([/\bLH\b[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
-        fsh: extractNumAfter([/\bFSH\b[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
-        amh: extractNumAfter([/\bAMH\b[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
-        e2: extractNumAfter([/\bE2\b[^\d\n]{0,18}(\d+(?:\.\d+)?)/i, /Estradiol[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
-        progesterone: extractNumAfter([/Progesterone[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
-        totalTestosterone: extractNumAfter([/Testosterone[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
-        freeTestosterone: extractNumAfter([/Free\s*Testosterone[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
-        dheas: extractNumAfter([/DHEA[-\s]*S(?:ulfate)?(?:\s*\(RIA\))?[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
-        fastingGlucose: extractNumAfter([/Glucose(?:\s*\(S\))?[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
-        fastingInsulin: extractNumAfter([/Insulin[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
-        extraItems: [],
-        rawText: combinedText.trim()
-      };
-    }
-
     async function handleLabResultPhotoUpload(event) {
       const files = Array.from(event.target.files || []);
       if (!files.length) return;
@@ -2420,6 +2372,18 @@
       btnLabel.classList.add('opacity-50', 'pointer-events-none');
 
       try {
+        const fileParts = await Promise.all(files.map(file => new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const dataUrl = e.target.result;
+            const base64Data = dataUrl.split(',')[1];
+            const mimeType = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+            resolve({ inlineData: { mimeType, data: base64Data } });
+          };
+          reader.onerror = () => reject(new Error('파일을 읽을 수 없습니다.'));
+          reader.readAsDataURL(file);
+        })));
+
         const customKey = getEffectiveGeminiKey();
         const apiKey = "";
         const activeKey = customKey || apiKey;
@@ -2503,18 +2467,13 @@
         const result = await response.json();
         const rawText = result.candidates?.[0]?.content?.parts?.[0]?.text;
         const parsed = JSON.parse(rawText);
+        updateGeminiKeyBtnStatus(false);
         applyParsedLabDataToForm(parsed, files, statusEl);
       } catch (err) {
-        // Fallback to built-in browser OCR if Gemini API fails or key is missing
-        try {
-          const fallbackParsed = await runLocalTesseractLabFallback(files, statusEl);
-          applyParsedLabDataToForm(fallbackParsed, files, statusEl);
-        } catch (fallbackErr) {
-          updateGeminiKeyBtnStatus(true);
-          document.getElementById('gemini-key-editor')?.classList.remove('hidden');
-          statusEl.textContent = 'AI Studio에서 발급받은 AIzaSy... 키를 입력하시면 더 정확하게 인식됩니다.';
-          showToast('결과지 인식에 실패했습니다. AIzaSy... API 키를 설정하거나 직접 입력해주세요.', 'error');
-        }
+        updateGeminiKeyBtnStatus(true);
+        document.getElementById('gemini-key-editor')?.classList.remove('hidden');
+        statusEl.textContent = '결과지 인식 오류가 발생했습니다. API 키를 확인하거나 직접 입력해주세요.';
+        showToast('결과지 인식에 실패했습니다. API 키를 확인하거나 직접 입력해주세요.', 'error');
       } finally {
         btnLabel.classList.remove('opacity-50', 'pointer-events-none');
         event.target.value = '';
@@ -2945,6 +2904,10 @@
             }
             if (Array.isArray(parsed.skinAreasList) && parsed.skinAreasList.length > 0) {
               skinAreasList = parsed.skinAreasList;
+            }
+            if (typeof parsed.geminiApiKey === 'string' && parsed.geminiApiKey.trim()) {
+              safeStorage.setItem(STORAGE_KEYS.GEMINI_KEY, parsed.geminiApiKey.trim());
+              updateGeminiKeyBtnStatus(false);
             }
             persistAll();
             updateDailyAutoCycleBadge();
