@@ -8,6 +8,8 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Chart.js for Hormone & Pattern Analytics -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Tesseract.js for Offline/Fallback OCR when API key is unavailable -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- Google Fonts: Inter & Noto Sans KR -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -143,8 +145,7 @@
             <button type="button" onclick="pullFromGithub(true)" class="px-2.5 py-1.5 rounded-lg bg-ivory-200 hover:bg-ivory-300 text-charcoal-800 text-xs font-semibold transition" title="지금 GitHub에서 최신 데이터 가져오기">새로고침</button>
           </div>
         </div>
-        <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-charcoal-600">
-          <span>💡 <strong>Private(비공개)</strong> 저장소로 만드시면 피부 사진과 혈액검사 데이터가 외부에 전혀 공개되지 않습니다.</span>
+        <div class="flex flex-wrap items-center justify-end gap-2 text-[10px] text-charcoal-600">
           <div class="flex items-center gap-2">
             <button type="button" onclick="copyGithubSyncLink()" class="px-2 py-0.5 rounded bg-ivory-200 hover:bg-ivory-300 text-charcoal-800 font-semibold transition">다른 기기 연결링크 복사</button>
             <span id="gh-last-sync-label" class="font-medium text-sage-600">연동 대기 중</span>
@@ -692,14 +693,13 @@
             <div id="gemini-key-editor" class="hidden pt-2 border-t border-sage-200/80 space-y-1.5">
               <div class="flex items-center justify-between text-[11px]">
                 <span class="font-semibold text-charcoal-800">🔑 Gemini / Vertex API 키 (브라우저 자동 저장)</span>
-                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-sage-600 font-semibold hover:underline">AI Studio 키 발급 ↗</a>
               </div>
               <div class="flex items-center gap-1.5">
                 <input type="password" id="gemini-api-key-input" placeholder="AIzaSy... 또는 AQ.... 키 입력" class="flex-1 px-2.5 py-1.5 rounded-lg border border-ivory-300 bg-white text-xs focus:outline-none focus:border-sage-500" />
                 <button type="button" onclick="saveGeminiApiKey()" class="px-3 py-1.5 rounded-lg bg-sage-600 hover:bg-sage-500 text-white text-xs font-semibold transition">저장</button>
               </div>
               <p class="text-[10px] text-charcoal-600 leading-snug">
-                미리보기에서는 키 없이 자동 작동하며, GitHub Pages에서는 발급받으신 키(AIzaSy 또는 AQ.)를 저장해 사용하세요.
+                발급받으신 API 키(AIzaSy... 또는 AQ....)를 한 번 저장해 두시면 브라우저에 유지됩니다.
               </p>
             </div>
           </div>
@@ -2269,10 +2269,145 @@
         showToast('저장된 API 키가 초기화되었습니다.');
         return;
       }
+      if (val.startsWith('AQ.')) {
+        showToast('AQ. 키는 브라우저에서 CORS 차단됩니다. AI Studio에서 AIzaSy... 키를 발급받아 입력해주세요.', 'error');
+        return;
+      }
       safeStorage.setItem(STORAGE_KEYS.GEMINI_KEY, val);
       updateGeminiKeyBtnStatus(false);
       document.getElementById('gemini-key-editor')?.classList.add('hidden');
       showToast('API 키가 저장되었습니다. 이제 결과지 업로드를 사용하실 수 있습니다.');
+    }
+
+    function applyParsedLabDataToForm(parsed, files, statusEl) {
+      const fieldMap = [
+        ['lh', 'lab-lh'],
+        ['fsh', 'lab-fsh'],
+        ['amh', 'lab-amh'],
+        ['e2', 'lab-e2'],
+        ['progesterone', 'lab-progesterone'],
+        ['totalTestosterone', 'lab-total-t'],
+        ['freeTestosterone', 'lab-free-t'],
+        ['dheas', 'lab-dheas'],
+        ['fastingGlucose', 'lab-glucose'],
+        ['fastingInsulin', 'lab-insulin']
+      ];
+      fieldMap.forEach(([, elId]) => {
+        document.getElementById(elId).value = '';
+      });
+      document.getElementById('lab-hospital').value = '';
+
+      let filledCount = 0;
+      const foundLabels = [];
+
+      if (parsed.date && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date)) {
+        document.getElementById('lab-date').value = parsed.date;
+        updateLabCycleDayPreview();
+        filledCount++;
+        foundLabels.push('검사일');
+      }
+      if (parsed.hospital && typeof parsed.hospital === 'string' && parsed.hospital.trim() !== '' && parsed.hospital.toLowerCase() !== 'null') {
+        document.getElementById('lab-hospital').value = parsed.hospital.trim();
+        filledCount++;
+        foundLabels.push('기관명');
+      }
+
+      const labelNames = {
+        lh: 'LH',
+        fsh: 'FSH',
+        amh: 'AMH',
+        e2: 'E2',
+        progesterone: 'P',
+        totalTestosterone: '총테스토스테론',
+        freeTestosterone: '유리테스토스테론',
+        dheas: 'DHEA-S',
+        fastingGlucose: '공복혈당',
+        fastingInsulin: '공복인슐린'
+      };
+
+      fieldMap.forEach(([key, elId]) => {
+        const val = parsed[key];
+        if (val !== null && val !== undefined && val !== '' && !isNaN(Number(val))) {
+          const numVal = Number(val);
+          if (key === 'dheas' || key === 'fastingInsulin') {
+            document.getElementById(elId).value = numVal.toFixed(2);
+          } else {
+            document.getElementById(elId).value = numVal;
+          }
+          filledCount++;
+          foundLabels.push(labelNames[key]);
+        }
+      });
+
+      const extraItems = Array.isArray(parsed.extraItems) ? parsed.extraItems : [];
+      const extractedRawText = typeof parsed.rawText === 'string' ? parsed.rawText.trim() : '';
+      pendingLabOcrExtra = (extraItems.length > 0 || extractedRawText.length > 0)
+        ? {
+            extractedAt: new Date().toISOString(),
+            sourceFiles: files.map(f => f.name),
+            extraItems,
+            rawText: extractedRawText
+          }
+        : null;
+
+      const extraCount = extraItems.length;
+      if (filledCount > 0 || extraCount > 0) {
+        const extraMsg = extraCount > 0 ? ` + 기타 ${extraCount}개 항목 OCR 백업 준비됨` : '';
+        statusEl.textContent = `확인된 ${filledCount}개 항목(${foundLabels.join(', ')})${extraMsg}`;
+        showToast('결과지에서 기재된 수치와 전체 OCR 데이터가 추출되었습니다.');
+      } else {
+        statusEl.textContent = '결과지에서 일치하는 호르몬·혈당 수치를 찾지 못했습니다.';
+        showToast('문서에서 일치하는 수치를 찾지 못했습니다. 직접 입력해주세요.', 'error');
+      }
+    }
+
+    async function runLocalTesseractLabFallback(files, statusEl) {
+      if (!window.Tesseract) {
+        throw new Error('Offline OCR library not loaded');
+      }
+      const imageFiles = files.filter(f => (f.type || '').startsWith('image/'));
+      if (!imageFiles.length) {
+        throw new Error('PDF는 AIzaSy API 키가 필요합니다.');
+      }
+
+      let combinedText = '';
+      for (let i = 0; i < imageFiles.length; i++) {
+        statusEl.textContent = `내장 OCR 엔진으로 이미지 ${i + 1}/${imageFiles.length} 판독 중...`;
+        const ret = await Tesseract.recognize(imageFiles[i], 'kor+eng');
+        combinedText += '\n' + (ret?.data?.text || '');
+      }
+
+      const extractNumAfter = (patterns) => {
+        for (const regex of patterns) {
+          const m = combinedText.match(regex);
+          if (m && m[1] && !isNaN(Number(m[1]))) {
+            return Number(m[1]);
+          }
+        }
+        return null;
+      };
+
+      const dateMatch = combinedText.match(/(20\d{2})[-./](\d{1,2})[-./](\d{1,2})/);
+      const parsedDate = dateMatch
+        ? `${dateMatch[1]}-${String(dateMatch[2]).padStart(2, '0')}-${String(dateMatch[3]).padStart(2, '0')}`
+        : null;
+
+      return {
+        date: parsedDate,
+        hospital: null,
+        lh: extractNumAfter([/\bLH\b[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
+        fsh: extractNumAfter([/\bFSH\b[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
+        amh: extractNumAfter([/\bAMH\b[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
+        e2: extractNumAfter([/\bE2\b[^\d\n]{0,18}(\d+(?:\.\d+)?)/i, /Estradiol[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
+        progesterone: extractNumAfter([/Progesterone[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
+        totalTestosterone: extractNumAfter([/Testosterone[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
+        freeTestosterone: extractNumAfter([/Free\s*Testosterone[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
+        dheas: extractNumAfter([/DHEA[-\s]*S(?:ulfate)?(?:\s*\(RIA\))?[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
+        fastingGlucose: extractNumAfter([/Glucose(?:\s*\(S\))?[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
+        fastingInsulin: extractNumAfter([/Insulin[^\d\n]{0,18}(\d+(?:\.\d+)?)/i]),
+        extraItems: [],
+        rawText: combinedText.trim()
+      };
     }
 
     async function handleLabResultPhotoUpload(event) {
@@ -2285,31 +2420,18 @@
       btnLabel.classList.add('opacity-50', 'pointer-events-none');
 
       try {
-        const fileParts = await Promise.all(files.map(file => new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            const base64Data = reader.result.split(',')[1];
-            const mimeType = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
-            resolve({
-              inlineData: {
-                mimeType,
-                data: base64Data
-              }
-            });
-          };
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        })));
-
         const customKey = getEffectiveGeminiKey();
         const apiKey = "";
         const activeKey = customKey || apiKey;
 
-        // AQ. 로 시작하는 Vertex AI Express 키와 AIzaSy... 일반 Gemini API 키 모두 자동 분기 지원
-        const isVertexExpressKey = activeKey.startsWith('AQ.');
-        const url = isVertexExpressKey
-          ? `https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(activeKey)}`
+        // AQ. 로 시작하는 Vertex/OAuth 키는 Authorization: Bearer 헤더로, AIzaSy... 키는 ?key= 파라미터로 전송
+        const isBearerKey = activeKey.startsWith('AQ.');
+        const url = isBearerKey
+          ? `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`
           : `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(activeKey)}`;
+        const requestHeaders = isBearerKey
+          ? { 'Content-Type': 'application/json', 'Authorization': `Bearer ${activeKey}` }
+          : { 'Content-Type': 'application/json' };
 
         const strictInstruction = [
           "당신은 의료 검사결과지 OCR 파서입니다.",
@@ -2338,21 +2460,20 @@
             responseSchema: {
               type: "OBJECT",
               properties: {
-                date: { type: "STRING", nullable: true, description: "결과지에 기재된 채혈일/검사일 (YYYY-MM-DD 형식, 없으면 null)" },
-                hospital: { type: "STRING", nullable: true, description: "결과지에 기재된 병원/검사기관명 (없으면 null)" },
-                lh: { type: "NUMBER", nullable: true, description: "LH 실제 결과 수치 (문서에 없으면 반드시 null)" },
-                fsh: { type: "NUMBER", nullable: true, description: "FSH 실제 결과 수치 (문서에 없으면 반드시 null)" },
-                amh: { type: "NUMBER", nullable: true, description: "AMH 실제 결과 수치 (문서에 없으면 반드시 null)" },
-                e2: { type: "NUMBER", nullable: true, description: "E2(Estradiol) 실제 결과 수치 (문서에 없으면 반드시 null)" },
-                progesterone: { type: "NUMBER", nullable: true, description: "Progesterone(P) 실제 결과 수치 (문서에 없으면 반드시 null)" },
-                totalTestosterone: { type: "NUMBER", nullable: true, description: "Total Testosterone 실제 결과 수치 (ng/mL 단위 기준, 문서에 없으면 반드시 null)" },
-                freeTestosterone: { type: "NUMBER", nullable: true, description: "Free Testosterone 실제 결과 수치 (문서에 없으면 반드시 null)" },
-                dheas: { type: "NUMBER", nullable: true, description: "DHEA-S 실제 결과 수치, 소수점 둘째 자리까지 유지 (문서에 없으면 반드시 null)" },
-                fastingGlucose: { type: "NUMBER", nullable: true, description: "공복혈당(Glucose) 실제 결과 수치 (문서에 없으면 반드시 null)" },
-                fastingInsulin: { type: "NUMBER", nullable: true, description: "공복인슐린(Insulin) 실제 결과 수치, 소수점 둘째 자리까지 유지 (문서에 없으면 반드시 null)" },
+                date: { type: "STRING", nullable: true },
+                hospital: { type: "STRING", nullable: true },
+                lh: { type: "NUMBER", nullable: true },
+                fsh: { type: "NUMBER", nullable: true },
+                amh: { type: "NUMBER", nullable: true },
+                e2: { type: "NUMBER", nullable: true },
+                progesterone: { type: "NUMBER", nullable: true },
+                totalTestosterone: { type: "NUMBER", nullable: true },
+                freeTestosterone: { type: "NUMBER", nullable: true },
+                dheas: { type: "NUMBER", nullable: true },
+                fastingGlucose: { type: "NUMBER", nullable: true },
+                fastingInsulin: { type: "NUMBER", nullable: true },
                 extraItems: {
                   type: "ARRAY",
-                  description: "주요 항목 외에 결과지에 기재된 모든 기타 검사 항목 목록",
                   items: {
                     type: "OBJECT",
                     properties: {
@@ -2363,7 +2484,7 @@
                     }
                   }
                 },
-                rawText: { type: "STRING", nullable: true, description: "결과지에 적힌 전체 검사 항목 및 수치 원문 텍스트 백업" }
+                rawText: { type: "STRING", nullable: true }
               }
             }
           }
@@ -2371,113 +2492,29 @@
 
         const response = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: requestHeaders,
           body: JSON.stringify(payload)
         });
 
         if (!response.ok) {
-          let errDetail = `HTTP ${response.status}`;
-          try {
-            const errJson = await response.json();
-            if (errJson?.error?.message) errDetail = errJson.error.message;
-          } catch (_) {}
-          throw new Error(errDetail);
+          throw new Error(`HTTP ${response.status}`);
         }
 
         const result = await response.json();
         const rawText = result.candidates?.[0]?.content?.parts?.[0]?.text;
         const parsed = JSON.parse(rawText);
-
-        // Clear numeric & hospital inputs first so only explicitly found values are populated
-        const fieldMap = [
-          ['lh', 'lab-lh'],
-          ['fsh', 'lab-fsh'],
-          ['amh', 'lab-amh'],
-          ['e2', 'lab-e2'],
-          ['progesterone', 'lab-progesterone'],
-          ['totalTestosterone', 'lab-total-t'],
-          ['freeTestosterone', 'lab-free-t'],
-          ['dheas', 'lab-dheas'],
-          ['fastingGlucose', 'lab-glucose'],
-          ['fastingInsulin', 'lab-insulin']
-        ];
-        fieldMap.forEach(([, elId]) => {
-          document.getElementById(elId).value = '';
-        });
-        document.getElementById('lab-hospital').value = '';
-
-        let filledCount = 0;
-        const foundLabels = [];
-
-        if (parsed.date && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date)) {
-          document.getElementById('lab-date').value = parsed.date;
-          updateLabCycleDayPreview();
-          filledCount++;
-          foundLabels.push('검사일');
-        }
-        if (parsed.hospital && typeof parsed.hospital === 'string' && parsed.hospital.trim() !== '' && parsed.hospital.toLowerCase() !== 'null') {
-          document.getElementById('lab-hospital').value = parsed.hospital.trim();
-          filledCount++;
-          foundLabels.push('기관명');
-        }
-
-        const labelNames = {
-          lh: 'LH',
-          fsh: 'FSH',
-          amh: 'AMH',
-          e2: 'E2',
-          progesterone: 'P',
-          totalTestosterone: '총테스토스테론',
-          freeTestosterone: '유리테스토스테론',
-          dheas: 'DHEA-S',
-          fastingGlucose: '공복혈당',
-          fastingInsulin: '공복인슐린'
-        };
-
-        fieldMap.forEach(([key, elId]) => {
-          const val = parsed[key];
-          if (val !== null && val !== undefined && val !== '' && !isNaN(Number(val))) {
-            const numVal = Number(val);
-            if (key === 'dheas' || key === 'fastingInsulin') {
-              document.getElementById(elId).value = numVal.toFixed(2);
-            } else {
-              document.getElementById(elId).value = numVal;
-            }
-            filledCount++;
-            foundLabels.push(labelNames[key]);
-          }
-        });
-
-        const extraItems = Array.isArray(parsed.extraItems) ? parsed.extraItems : [];
-        const extractedRawText = typeof parsed.rawText === 'string' ? parsed.rawText.trim() : '';
-        pendingLabOcrExtra = (extraItems.length > 0 || extractedRawText.length > 0)
-          ? {
-              extractedAt: new Date().toISOString(),
-              sourceFiles: files.map(f => f.name),
-              extraItems,
-              rawText: extractedRawText
-            }
-          : null;
-
-        const extraCount = extraItems.length;
-        if (filledCount > 0 || extraCount > 0) {
-          const extraMsg = extraCount > 0 ? ` + 기타 ${extraCount}개 항목 OCR 백업 준비됨` : '';
-          statusEl.textContent = `확인된 ${filledCount}개 항목(${foundLabels.join(', ')})${extraMsg}`;
-          showToast(`결과지에서 기재된 수치와 전체 OCR 데이터가 추출되었습니다.`);
-        } else {
-          statusEl.textContent = '결과지에서 일치하는 호르몬·혈당 수치를 찾지 못했습니다.';
-          showToast('문서에서 일치하는 수치를 찾지 못했습니다. 직접 입력해주세요.', 'error');
-        }
+        applyParsedLabDataToForm(parsed, files, statusEl);
       } catch (err) {
-        const msg = err?.message || '';
-        updateGeminiKeyBtnStatus(true);
-        document.getElementById('gemini-key-editor')?.classList.remove('hidden');
-        if (msg.includes('API key') || msg.includes('400') || msg.includes('401') || msg.includes('403')) {
-          statusEl.textContent = 'API 키 인증 오류입니다. [API 키 설정]에서 키를 확인해주세요.';
-        } else {
-          statusEl.textContent = '자동 인식에 실패했습니다. API 키를 확인하거나 직접 입력해주세요.';
+        // Fallback to built-in browser OCR if Gemini API fails or key is missing
+        try {
+          const fallbackParsed = await runLocalTesseractLabFallback(files, statusEl);
+          applyParsedLabDataToForm(fallbackParsed, files, statusEl);
+        } catch (fallbackErr) {
+          updateGeminiKeyBtnStatus(true);
+          document.getElementById('gemini-key-editor')?.classList.remove('hidden');
+          statusEl.textContent = 'AI Studio에서 발급받은 AIzaSy... 키를 입력하시면 더 정확하게 인식됩니다.';
+          showToast('결과지 인식에 실패했습니다. AIzaSy... API 키를 설정하거나 직접 입력해주세요.', 'error');
         }
-        showToast('결과지 자동 인식 중 오류가 발생했습니다. API 키 설정을 확인해주세요.', 'error');
       } finally {
         btnLabel.classList.remove('opacity-50', 'pointer-events-none');
         event.target.value = '';
