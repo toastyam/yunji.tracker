@@ -330,113 +330,114 @@
                 <!-- Inline Food List Editor (Add / Remove persistent custom items) -->
                 <div id="food-list-editor" class="hidden p-2.5 rounded-xl bg-white border border-ivory-300 space-y-2">
                   <div class="flex items-center gap-1.5">
-                    <input type="text" id="new-food-label" placeholder="추가할 식품명 (예: 새우, 토마토)" class="flex-1 min-w-[130px] px-2.5 py-1 rounded-lg border border-ivory-300 text-xs focus:outline-none focus:border-sage-500" />
+                    <input type="text" id="new-food-label" placeholder="추가할 식품명 (예: 치즈, 우유, 매운떡볶이)" class="flex-1 min-w-[130px] px-2.5 py-1 rounded-lg border border-ivory-300 text-xs focus:outline-none focus:border-sage-500" />
                     <button type="button" onclick="addCustomFoodItem()" class="px-2.5 py-1 rounded-lg bg-sage-500 hover:bg-sage-600 text-white text-[11px] font-semibold transition">
                       추가
                     </button>
                   </div>
                   <div id="food-editor-tags" class="flex flex-wrap gap-1 pt-1 border-t border-ivory-100">
-                    <!-- Populated dynamically when editing -->
+                    <!-- Populated dynamically -->
                   </div>
                 </div>
 
-                <div id="unified-foods-grid" class="flex flex-wrap gap-1.5">
+                <!-- Food Checkboxes Grid -->
+                <div class="flex flex-wrap gap-1.5" id="unified-foods-grid">
                   <!-- Populated dynamically via JS -->
                 </div>
               </div>
             </div>
 
-            <!-- Sleep Section (One-Touch Check + Galaxy Sleep Mode Automation Helper) -->
+            <!-- Sleep Section (One-Touch Bedtime/Wakeup + Galaxy Sleep Mode Automation) -->
             <div class="p-4 rounded-2xl bg-ivory-50 border border-ivory-200 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-bold text-charcoal-800">🌙 수면 기록</span>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <button type="button" onclick="recordSleepTouch('bedtime')" class="px-2.5 py-1 rounded-lg bg-charcoal-800 hover:bg-charcoal-900 text-white text-[11px] font-medium transition">
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="recordSleepTouch('bedtime')" class="px-2.5 py-1 rounded-lg bg-charcoal-800 hover:bg-charcoal-900 text-white text-[11px] font-semibold transition">
                     취침 시작
                   </button>
-                  <button type="button" onclick="recordSleepTouch('wakeup')" class="px-2.5 py-1 rounded-lg bg-sage-500 hover:bg-sage-600 text-white text-[11px] font-medium transition">
+                  <button type="button" onclick="recordSleepTouch('wakeup')" class="px-2.5 py-1 rounded-lg bg-sage-500 hover:bg-sage-600 text-white text-[11px] font-semibold transition">
                     기상 완료
                   </button>
                 </div>
               </div>
-
-              <div class="grid grid-cols-3 gap-2">
+              <div class="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label class="block text-[11px] text-charcoal-600 mb-1">수면 시간</label>
-                  <input type="number" step="0.5" min="0" max="16" id="log-sleep-hours" value="7.0" class="w-full h-[36px] px-2.5 rounded-xl border border-ivory-300 bg-white text-sm" />
+                  <label class="block text-[11px] font-semibold text-charcoal-700 mb-1">수면 시간</label>
+                  <input type="number" step="0.5" min="0" max="16" id="log-sleep-hours" value="7.0" class="w-full px-2.5 py-1.5 rounded-xl border border-ivory-300 bg-white text-xs" />
                 </div>
                 <div>
-                  <label class="block text-[11px] text-charcoal-600 mb-1">취침 시각</label>
-                  <input type="time" id="log-bedtime" value="23:30" class="w-full h-[36px] px-2.5 rounded-xl border border-ivory-300 bg-white text-sm" />
+                  <label class="block text-[11px] font-semibold text-charcoal-700 mb-1">취침 시각</label>
+                  <input type="time" id="log-bedtime" value="23:30" class="w-full px-2 py-1.5 rounded-xl border border-ivory-300 bg-white text-xs" />
                 </div>
                 <div>
-                  <label class="block text-[11px] text-charcoal-600 mb-1">수면 질</label>
-                  <select id="log-sleep-quality" class="w-full h-[36px] px-2.5 rounded-xl border border-ivory-300 bg-white text-xs">
+                  <label class="block text-[11px] font-semibold text-charcoal-700 mb-1">수면 질</label>
+                  <select id="log-sleep-quality" class="w-full px-2 py-1.5 rounded-xl border border-ivory-300 bg-white text-xs">
                     <option value="좋음">좋음 (개운함)</option>
                     <option value="보통">보통</option>
                     <option value="나쁨">나쁨 (자주 깸)</option>
                   </select>
                 </div>
               </div>
-
-              <div class="flex items-center justify-between pt-1.5 border-t border-ivory-200/70 text-[11px] text-charcoal-600">
+              <div class="flex items-center justify-between text-[11px] text-charcoal-600">
                 <span id="sleep-touch-status">원터치 버튼 또는 갤럭시 수면 모드 연동으로 자동 계산됩니다</span>
-                <button type="button" onclick="toggleAutomationGuide()" class="text-sage-600 font-semibold hover:underline shrink-0 ml-2">갤럭시 모드 연동</button>
+                <button type="button" onclick="toggleAutomationGuide()" class="text-sage-600 font-semibold hover:underline shrink-0">갤럭시 모드 연동</button>
               </div>
-              <div id="sleep-automation-guide" class="hidden p-2.5 rounded-xl bg-white border border-ivory-200 text-[11px] text-charcoal-600 space-y-1.5">
-                <p class="font-semibold text-charcoal-800">📱 갤럭시 '수면 모드' 버튼으로 자동 기록하기</p>
-                <p>갤럭시 <strong>모드 및 루틴 → 수면 모드</strong>(또는 빠른 설정창 수면 버튼)에서 <em>"모드 시작 시 → 웹사이트 열기(취침링크)"</em>, <em>"모드 종료 시 → 웹사이트 열기(기상링크)"</em>를 연결해두면 수면 버튼을 켜고 끌 때마다 자동으로 기록됩니다.</p>
-                <div class="flex gap-1.5 pt-0.5">
-                  <button type="button" onclick="copySleepTriggerUrl('bedtime')" class="px-2.5 py-1 rounded bg-ivory-100 hover:bg-ivory-200 text-charcoal-800 font-medium">취침링크 복사</button>
-                  <button type="button" onclick="copySleepTriggerUrl('wakeup')" class="px-2.5 py-1 rounded bg-ivory-100 hover:bg-ivory-200 text-charcoal-800 font-medium">기상링크 복사</button>
+              <div id="sleep-automation-guide" class="hidden p-2.5 rounded-xl bg-white border border-sage-200 text-[11px] text-charcoal-700 space-y-1.5">
+                <p class="font-semibold text-sage-600">📱 삼성 갤럭시 '모드 및 루틴' 자동 연결 방법</p>
+                <p>갤럭시 <strong>모드 및 루틴 → 수면 모드</strong> 시작 시 아래 <strong>취침 URL</strong>을, 수면 모드 종료 시 <strong>기상 URL</strong>을 '웹페이지 열기' 동작으로 등록하면 취침~기상 시간이 자동 기록됩니다.</p>
+                <div class="flex flex-wrap gap-1.5 pt-1">
+                  <button type="button" onclick="copySleepTriggerUrl('bedtime')" class="px-2 py-1 rounded bg-ivory-200 hover:bg-ivory-300 text-charcoal-800 font-medium">취침 자동화 링크 복사</button>
+                  <button type="button" onclick="copySleepTriggerUrl('wakeup')" class="px-2 py-1 rounded bg-sage-100 hover:bg-sage-200 text-sage-600 font-medium">기상 자동화 링크 복사</button>
                 </div>
               </div>
             </div>
 
-            <!-- Exercise Section (with Custom '그 외' Text Input) -->
-            <div class="p-4 rounded-2xl bg-ivory-50 border border-ivory-200 space-y-3">
-              <span class="block text-xs font-bold text-charcoal-800">🏃‍♀️ 운동 및 신체 활동</span>
-              <div class="grid grid-cols-3 gap-2">
+            <!-- Exercise Section -->
+            <div class="p-4 rounded-2xl bg-ivory-50 border border-ivory-200 space-y-2.5">
+              <span class="text-xs font-bold text-charcoal-800 block">🏃‍♀️ 운동 및 신체 활동</span>
+              <div class="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label class="block text-[11px] text-charcoal-600 mb-1">운동 종목</label>
-                  <select id="log-exercise-type" onchange="toggleCustomExerciseInput()" class="w-full h-[36px] px-2 rounded-xl border border-ivory-300 bg-white text-xs">
-                    <option value="휴식">휴식 (운동 안함)</option>
-                    <option value="테니스">테니스</option>
-                    <option value="웨이트/근력">웨이트 · 근력</option>
-                    <option value="필라테스/요가">필라테스 · 요가</option>
-                    <option value="유산소/러닝">유산소 · 러닝</option>
-                    <option value="걷기/스트레칭">걷기 · 스트레칭</option>
+                  <label class="block text-[11px] font-semibold text-charcoal-700 mb-1">운동 종류</label>
+                  <select id="log-exercise-type" onchange="toggleCustomExerciseInput()" class="w-full px-2 py-1.5 rounded-xl border border-ivory-300 bg-white text-xs">
+                    <option value="휴식">휴식</option>
+                    <option value="걷기">걷기 / 산책</option>
+                    <option value="러닝">러닝</option>
+                    <option value="근력">근력 / 웨이트</option>
+                    <option value="필라테스">필라테스 / 요가</option>
                     <option value="그 외">그 외 (직접 입력)</option>
                   </select>
                 </div>
                 <div>
-                  <label class="block text-[11px] text-charcoal-600 mb-1">시간 (분)</label>
-                  <input type="number" step="10" min="0" max="240" id="log-exercise-mins" value="0" class="w-full h-[36px] px-2.5 rounded-xl border border-ivory-300 bg-white text-sm" />
+                  <label class="block text-[11px] font-semibold text-charcoal-700 mb-1">운동 시간(분)</label>
+                  <input type="number" min="0" max="300" step="5" id="log-exercise-mins" value="0" class="w-full px-2.5 py-1.5 rounded-xl border border-ivory-300 bg-white text-xs" />
                 </div>
                 <div>
-                  <label class="block text-[11px] text-charcoal-600 mb-1">체감 강도</label>
-                  <select id="log-exercise-intensity" class="w-full h-[36px] px-2 rounded-xl border border-ivory-300 bg-white text-xs">
-                    <option value="없음">해당 없음</option>
-                    <option value="가벼움">가벼움 (회복)</option>
-                    <option value="적당함">적당함 (땀남)</option>
-                    <option value="고강도">고강도 (피로감)</option>
+                  <label class="block text-[11px] font-semibold text-charcoal-700 mb-1">운동 강도</label>
+                  <select id="log-exercise-intensity" class="w-full px-2 py-1.5 rounded-xl border border-ivory-300 bg-white text-xs">
+                    <option value="없음">없음</option>
+                    <option value="가벼움">가벼움 (땀 약간)</option>
+                    <option value="적당함">적당함 (숨참)</option>
+                    <option value="고강도">고강도 (격렬함)</option>
                   </select>
                 </div>
               </div>
               <div id="custom-exercise-wrapper" class="hidden">
-                <input type="text" id="log-exercise-custom" placeholder="운동 종목을 직접 입력하세요 (예: 수영, 배드민턴, 실내 클라이밍 등)" class="w-full px-3 py-1.5 rounded-xl border border-sage-400 bg-white text-xs focus:outline-none" />
+                <input type="text" id="log-exercise-custom" placeholder="운동 종류를 직접 입력하세요 (예: 수영, 실내자전거, 등산)" class="w-full px-3 py-1.5 rounded-xl border border-ivory-300 bg-white text-xs" />
               </div>
             </div>
 
-            <!-- Memo -->
+            <!-- Note / Memo -->
             <div>
               <label class="block text-xs font-semibold text-charcoal-700 mb-1">특이사항 메모</label>
-              <input type="text" id="log-memo" placeholder="예: 턱 밑 붉은기 올라옴, 외식 후 마늘 섭취 추정, 새벽 1시 취침 등" class="w-full px-3 py-2 rounded-xl border border-ivory-300 bg-ivory-50 text-sm focus:outline-none focus:border-sage-500" />
+              <input type="text" id="log-memo" placeholder="예: 생리 전 식욕 증가, 야근 스트레스, 새로운 기초화장품 사용" class="w-full px-3 py-2 rounded-xl border border-ivory-300 bg-ivory-50 text-xs" />
             </div>
 
-            <button type="submit" class="w-full py-3 rounded-xl bg-sage-500 hover:bg-sage-600 text-white font-semibold text-sm transition shadow-sm">
-              기록 저장하기
-            </button>
+            <div class="flex items-center justify-between pt-1">
+              <button type="button" onclick="resetDailyForm()" class="text-xs text-charcoal-600 hover:text-charcoal-900 underline">입력 초기화</button>
+              <button type="submit" id="daily-form-title" class="px-5 py-2.5 rounded-xl bg-sage-500 hover:bg-sage-600 text-white font-semibold text-xs transition shadow-sm">
+                오늘의 패턴 & 피부 기록 저장
+              </button>
+            </div>
           </form>
         </div>
 
@@ -444,13 +445,12 @@
         <div class="lg:col-span-6 card-soft p-5 sm:p-6 flex flex-col">
           <div class="flex items-center justify-between mb-4">
             <div>
-              <h2 class="text-base sm:text-lg font-bold text-charcoal-900">최근 기록 타임라인</h2>
-              <p class="text-[11px] sm:text-xs text-charcoal-600">카드를 클릭하면 해당 날짜 기록을 수정할 수 있습니다</p>
+              <h2 class="text-base font-bold text-charcoal-900">일자별 기록 타임라인</h2>
+              <p class="text-xs text-charcoal-600">저장된 날짜를 클릭해 수정하거나 삭제할 수 있습니다</p>
             </div>
-            <span id="total-logs-count" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-ivory-100 text-charcoal-700">총 0일</span>
+            <span id="total-logs-count" class="px-2.5 py-1 rounded-lg bg-sage-100 text-sage-600 text-xs font-bold">총 0일</span>
           </div>
-
-          <div id="daily-logs-list" class="space-y-2.5 sm:space-y-3 overflow-y-auto max-h-[680px] sm:max-h-[820px] pr-0.5">
+          <div id="daily-logs-list" class="space-y-3 max-h-[820px] overflow-y-auto pr-1">
             <!-- Populated dynamically -->
           </div>
         </div>
@@ -458,82 +458,57 @@
     </section>
 
     <!-- ========================================================= -->
-    <!-- TAB 2: DASHBOARD OVERVIEW                                 -->
+    <!-- TAB 2: OVERVIEW DASHBOARD                                 -->
     <!-- ========================================================= -->
     <section id="view-dashboard" class="tab-view hidden space-y-5 sm:space-y-6">
-      <!-- Top 4 KPI Summary Cards (2x2 on mobile to reduce vertical scrolling) -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-        <div class="card-soft p-3.5 sm:p-5">
-          <div class="flex items-center justify-between mb-1.5 sm:mb-2">
-            <span class="text-[11px] sm:text-xs font-semibold text-charcoal-600">7일 평균 피부 IGA</span>
-            <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-rosebeige-500"></span>
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="card-soft p-4">
+          <span class="text-xs text-charcoal-600 block">최근 7일 평균 피부 IGA</span>
+          <div class="flex items-baseline gap-1.5 mt-1">
+            <span id="kpi-skin-avg" class="text-2xl font-bold text-rosebeige-600">-</span>
+            <span class="text-xs text-charcoal-600">/ 4.0</span>
           </div>
-          <div class="flex items-baseline gap-1.5 sm:gap-2">
-            <span id="kpi-skin-avg" class="text-xl sm:text-2xl font-bold text-charcoal-900">-</span>
-            <span class="text-[11px] sm:text-xs text-charcoal-600">/ Grade 4</span>
-          </div>
-          <p id="kpi-skin-trend" class="text-[11px] sm:text-xs text-charcoal-600 mt-1">임상 사진 평가</p>
         </div>
-
-        <div class="card-soft p-3.5 sm:p-5">
-          <div class="flex items-center justify-between mb-1.5 sm:mb-2">
-            <span class="text-[11px] sm:text-xs font-semibold text-charcoal-600">7일 평균 수면</span>
-            <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-sage-500"></span>
+        <div class="card-soft p-4">
+          <span class="text-xs text-charcoal-600 block">최근 7일 평균 수면</span>
+          <div class="flex items-baseline gap-1.5 mt-1">
+            <span id="kpi-sleep-avg" class="text-2xl font-bold text-sage-600">-</span>
+            <span class="text-xs text-charcoal-600">시간</span>
           </div>
-          <div class="flex items-baseline gap-1.5 sm:gap-2">
-            <span id="kpi-sleep-avg" class="text-xl sm:text-2xl font-bold text-charcoal-900">-</span>
-            <span class="text-[11px] sm:text-xs text-charcoal-600">시간</span>
-          </div>
-          <p id="kpi-sleep-sub" class="text-[11px] sm:text-xs text-charcoal-600 mt-1">자정 이전 취침 비율</p>
         </div>
-
-        <div class="card-soft p-3.5 sm:p-5">
-          <div class="flex items-center justify-between mb-1.5 sm:mb-2">
-            <span class="text-[11px] sm:text-xs font-semibold text-charcoal-600">12시간 공복 유지</span>
-            <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-amber-500"></span>
+        <div class="card-soft p-4">
+          <span class="text-xs text-charcoal-600 block">12시간 공복 유지율</span>
+          <div class="flex items-baseline gap-1.5 mt-1">
+            <span id="kpi-diet-rate" class="text-2xl font-bold text-charcoal-900">-</span>
+            <span class="text-xs text-charcoal-600">%</span>
           </div>
-          <div class="flex items-baseline gap-1.5 sm:gap-2">
-            <span id="kpi-diet-rate" class="text-xl sm:text-2xl font-bold text-charcoal-900">-</span>
-            <span class="text-[11px] sm:text-xs text-charcoal-600">%</span>
-          </div>
-          <p id="kpi-diet-sub" class="text-[11px] sm:text-xs text-charcoal-600 mt-1">최근 7일 기준</p>
         </div>
-
-        <div class="card-soft p-3.5 sm:p-5">
-          <div class="flex items-center justify-between mb-1.5 sm:mb-2">
-            <span class="text-[11px] sm:text-xs font-semibold text-charcoal-600">7일 운동 빈도</span>
-            <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-sky-500"></span>
+        <div class="card-soft p-4">
+          <span class="text-xs text-charcoal-600 block">최근 7일 운동 일수</span>
+          <div class="flex items-baseline gap-1.5 mt-1">
+            <span id="kpi-exercise-days" class="text-2xl font-bold text-charcoal-900">-</span>
+            <span class="text-xs text-charcoal-600">일</span>
           </div>
-          <div class="flex items-baseline gap-1.5 sm:gap-2">
-            <span id="kpi-exercise-days" class="text-xl sm:text-2xl font-bold text-charcoal-900">-</span>
-            <span class="text-[11px] sm:text-xs text-charcoal-600">일 / 7일</span>
-          </div>
-          <p id="kpi-exercise-sub" class="text-[11px] sm:text-xs text-charcoal-600 mt-1">주요 종목 분석</p>
         </div>
       </div>
 
-      <!-- Middle Row: Trend Chart + Top Detected Triggers -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3.5 sm:gap-6">
-        <div class="card-soft p-3.5 sm:p-6 lg:col-span-2">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3 sm:mb-4">
-            <div>
-              <h2 class="text-sm sm:text-base font-bold text-charcoal-900">최근 14일 피부 IGA & 수면 추이</h2>
-              <p class="text-[11px] sm:text-xs text-charcoal-600">수면 감소·민감 식품 섭취 후 1~2일 뒤 피부 변화를 확인하세요</p>
-            </div>
-            <span class="text-[11px] px-2 py-0.5 rounded-lg bg-ivory-100 text-charcoal-700 font-medium">14일</span>
+      <!-- Middle Row: 14-Day Trend Chart & Top Trigger Factors -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
+        <div class="lg:col-span-8 card-soft p-4 sm:p-6">
+          <div class="mb-3">
+            <h2 class="text-sm sm:text-base font-bold text-charcoal-900">최근 14일 피부 IGA · 수면 시간 추이</h2>
+            <p class="text-[11px] sm:text-xs text-charcoal-600">수면 시간 변화와 다음 날 피부 염증 등급의 흐름을 비교합니다</p>
           </div>
-          <div class="relative h-56 sm:h-64 w-full">
+          <div class="relative h-60 sm:h-64 w-full">
             <canvas id="dashboardTrendChart"></canvas>
           </div>
         </div>
 
-        <div class="card-soft p-3.5 sm:p-6 flex flex-col justify-between">
+        <div class="lg:col-span-4 card-soft p-4 sm:p-6 flex flex-col justify-between">
           <div>
-            <div class="flex items-center justify-between mb-2.5 sm:mb-3">
-              <h2 class="text-sm sm:text-base font-bold text-charcoal-900">핵심 트러블 연관 요인</h2>
-              <span class="text-[11px] px-2 py-0.5 rounded-md bg-rosebeige-100 text-rosebeige-600 font-semibold">0~2일 시차</span>
-            </div>
-            <p class="text-[11px] sm:text-xs text-charcoal-600 mb-3">피부 IGA/GAGS 악화와 밀접하게 나타난 패턴입니다.</p>
+            <h2 class="text-sm sm:text-base font-bold text-charcoal-900 mb-1">주요 트러블 유발 요인 TOP 3</h2>
+            <p class="text-[11px] text-charcoal-600 mb-3">섭취/발생 1일 후 피부 IGA 상승폭 기준</p>
             <div id="top-triggers-list" class="space-y-2.5">
               <!-- Populated dynamically -->
             </div>
@@ -2388,15 +2363,6 @@
         const apiKey = "";
         const activeKey = customKey || apiKey;
 
-        // AQ. 로 시작하는 Vertex/OAuth 키는 Authorization: Bearer 헤더로, AIzaSy... 키는 ?key= 파라미터로 전송
-        const isBearerKey = activeKey.startsWith('AQ.');
-        const url = isBearerKey
-          ? `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`
-          : `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(activeKey)}`;
-        const requestHeaders = isBearerKey
-          ? { 'Content-Type': 'application/json', 'Authorization': `Bearer ${activeKey}` }
-          : { 'Content-Type': 'application/json' };
-
         const strictInstruction = [
           "당신은 의료 검사결과지 OCR 파서입니다.",
           "첨부된 이미지 또는 PDF 문서에 실제로 인쇄되어 있거나 적혀 있는 검사 수치만 정확히 읽어서 JSON으로 추출하세요.",
@@ -2454,14 +2420,28 @@
           }
         };
 
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: requestHeaders,
-          body: JSON.stringify(payload)
-        });
+        let response = null;
+        let lastErrorDetail = '';
+        const candidateModels = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash'];
 
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+        for (const modelName of candidateModels) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(activeKey)}`;
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (res.ok) {
+            response = res;
+            break;
+          } else {
+            const errJson = await res.json().catch(() => ({}));
+            lastErrorDetail = errJson?.error?.message || `HTTP ${res.status}`;
+          }
+        }
+
+        if (!response || !response.ok) {
+          throw new Error(lastErrorDetail || 'API 호출 실패');
         }
 
         const result = await response.json();
@@ -2472,8 +2452,9 @@
       } catch (err) {
         updateGeminiKeyBtnStatus(true);
         document.getElementById('gemini-key-editor')?.classList.remove('hidden');
-        statusEl.textContent = '결과지 인식 오류가 발생했습니다. API 키를 확인하거나 직접 입력해주세요.';
-        showToast('결과지 인식에 실패했습니다. API 키를 확인하거나 직접 입력해주세요.', 'error');
+        const reason = err?.message ? ` (${err.message})` : '';
+        statusEl.textContent = `인식 오류${reason}`;
+        showToast(`인식 실패${reason}`, 'error');
       } finally {
         btnLabel.classList.remove('opacity-50', 'pointer-events-none');
         event.target.value = '';
