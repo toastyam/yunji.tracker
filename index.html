@@ -105,9 +105,9 @@
 
       <!-- Data Action Controls -->
       <div class="flex items-center gap-1 sm:gap-2 text-[11px] sm:text-xs shrink-0">
-        <button onclick="toggleGithubSyncModal()" id="gh-sync-btn" class="px-2 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl bg-sage-100 hover:bg-sage-200 text-sage-600 font-semibold transition flex items-center gap-1" title="GitHub 비공개 저장소 자동 동기화 설정">
+        <button onclick="toggleGithubSyncModal()" id="gh-sync-btn" class="px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-lg sm:rounded-xl bg-sage-100 hover:bg-sage-200 text-sage-600 font-semibold transition flex items-center gap-1" title="GitHub 비공개 저장소 자동 동기화 설정">
           <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
-          <span id="gh-sync-btn-text">동기화</span>
+          <span id="gh-sync-btn-text" class="hidden"></span>
         </button>
         <button onclick="exportData()" class="px-2 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl bg-ivory-100 hover:bg-ivory-200 text-charcoal-700 font-medium transition flex items-center gap-1" title="Google Drive 또는 기기에 백업 저장">
           <svg class="w-3.5 h-3.5 text-sage-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
@@ -115,7 +115,7 @@
         </button>
         <label class="px-2 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl bg-ivory-100 hover:bg-ivory-200 text-charcoal-700 font-medium transition cursor-pointer flex items-center gap-1" title="Google Drive 또는 기기에서 백업 파일 불러오기">
           <svg class="w-3.5 h-3.5 text-sage-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
-          <span>불러오기</span>
+          <span>로드</span>
           <input type="file" id="import-file" accept=".json,application/json" class="hidden" onchange="importData(event)" />
         </label>
       </div>
@@ -199,7 +199,7 @@
               <div class="flex items-center justify-between gap-2">
                 <div>
                   <span class="text-xs font-bold text-rosebeige-600 block">📸 피부 사진 임상 그레이딩 (IGA / GAGS)</span>
-                  <span class="text-[10px] text-charcoal-600">여러 장 업로드 후 사진별 부위를 지정하면 통합 분석합니다</span>
+                  <span class="text-[10px] text-charcoal-600">여러 장 업로드 후 부위를 지정하면 통합 분석합니다</span>
                 </div>
                 <label class="cursor-pointer shrink-0 px-3 py-1.5 rounded-xl bg-rosebeige-500 hover:bg-rosebeige-600 text-white text-xs font-semibold transition shadow-2xs">
                   + 사진 업로드
@@ -352,11 +352,11 @@
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-bold text-charcoal-800">🌙 수면 기록</span>
                 <div class="flex items-center gap-1.5">
-                  <button type="button" onclick="recordSleepTouch('bedtime')" class="px-2.5 py-1 rounded-lg bg-charcoal-800 hover:bg-charcoal-900 text-white text-[11px] font-semibold transition">
-                    취침 시작
+                  <button type="button" onclick="recordSleepTouch('bedtime')" class="px-3 py-1 rounded-lg bg-charcoal-800 hover:bg-charcoal-900 text-white text-[11px] font-semibold transition">
+                    취침
                   </button>
-                  <button type="button" onclick="recordSleepTouch('wakeup')" class="px-2.5 py-1 rounded-lg bg-sage-500 hover:bg-sage-600 text-white text-[11px] font-semibold transition">
-                    기상 완료
+                  <button type="button" onclick="recordSleepTouch('wakeup')" class="px-3 py-1 rounded-lg bg-sage-500 hover:bg-sage-600 text-white text-[11px] font-semibold transition">
+                    기상
                   </button>
                 </div>
               </div>
@@ -367,19 +367,21 @@
                 </div>
                 <div>
                   <label class="block text-[11px] font-semibold text-charcoal-700 mb-1">취침 시각</label>
-                  <input type="time" id="log-bedtime" value="23:30" class="w-full px-2 py-1.5 rounded-xl border border-ivory-300 bg-white text-xs" />
+                  <input type="text" id="log-bedtime" value="23:30" placeholder="23:30" maxlength="5" inputmode="numeric" onblur="normalizeBedtime24h(this)" class="w-full px-2.5 py-1.5 rounded-xl border border-ivory-300 bg-white text-xs font-mono" />
                 </div>
                 <div>
                   <label class="block text-[11px] font-semibold text-charcoal-700 mb-1">수면 질</label>
-                  <select id="log-sleep-quality" class="w-full px-2 py-1.5 rounded-xl border border-ivory-300 bg-white text-xs">
-                    <option value="좋음">좋음 (개운함)</option>
+                  <select id="log-sleep-quality" class="w-full px-2.5 py-1.5 rounded-xl border border-ivory-300 bg-white text-xs">
+                    <option value="아주 좋음">아주 좋음</option>
+                    <option value="좋음" selected>좋음</option>
                     <option value="보통">보통</option>
-                    <option value="나쁨">나쁨 (자주 깸)</option>
+                    <option value="나쁨">나쁨</option>
+                    <option value="아주 나쁨">아주 나쁨</option>
                   </select>
                 </div>
               </div>
               <div class="flex items-center justify-between text-[11px] text-charcoal-600">
-                <span id="sleep-touch-status">원터치 버튼 또는 갤럭시 수면 모드 연동으로 자동 계산됩니다</span>
+                <span id="sleep-touch-status">버튼 터치 또는 갤럭시 연동으로 자동 계산됩니다</span>
                 <button type="button" onclick="toggleAutomationGuide()" class="text-sage-600 font-semibold hover:underline shrink-0">갤럭시 모드 연동</button>
               </div>
               <div id="sleep-automation-guide" class="hidden p-2.5 rounded-xl bg-white border border-sage-200 text-[11px] text-charcoal-700 space-y-1.5">
@@ -619,7 +621,6 @@
         <div class="flex flex-wrap items-center justify-between gap-2.5 mb-3">
           <div>
             <h2 class="text-base sm:text-lg font-bold text-charcoal-900">혈액검사 추이</h2>
-            <p class="text-[11px] sm:text-xs text-charcoal-600">음영 영역은 일반 여성 참고치(정상 범위)를 나타냅니다</p>
           </div>
           <select id="lab-chart-metric" onchange="renderLabChart()" class="w-full sm:w-auto px-3 py-1.5 sm:py-2 rounded-xl border border-ivory-300 bg-ivory-50 text-xs font-semibold text-charcoal-800">
             <option value="lh_fsh">LH · FSH 및 LH/FSH 비율</option>
@@ -1020,12 +1021,14 @@
       if (!btnText) return;
 
       if (!cfg) {
-        btnText.textContent = '동기화';
+        btnText.textContent = '';
+        btnText.classList.add('hidden');
         if (statusLabel) statusLabel.textContent = statusText || '연동 전 (저장소 및 토큰 입력 필요)';
         return;
       }
 
-      btnText.textContent = isGhSyncing ? '저장중..' : '동기화✓';
+      btnText.textContent = isGhSyncing ? '..' : '✓';
+      btnText.classList.remove('hidden');
       if (statusLabel && statusText) {
         statusLabel.textContent = statusText;
       }
@@ -1380,6 +1383,22 @@
     // =========================================================
     // SLEEP ONE-TOUCH & GALAXY SLEEP MODE AUTOMATION
     // =========================================================
+    function normalizeBedtime24h(inputEl) {
+      if (!inputEl) return;
+      const digits = inputEl.value.replace(/\D/g, '');
+      if (digits.length === 4) {
+        const hh = Math.min(23, Math.max(0, Number(digits.slice(0, 2))));
+        const mm = Math.min(59, Math.max(0, Number(digits.slice(2, 4))));
+        inputEl.value = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+      } else if (digits.length === 3) {
+        const hh = Math.min(23, Math.max(0, Number(digits.slice(0, 1))));
+        const mm = Math.min(59, Math.max(0, Number(digits.slice(1, 3))));
+        inputEl.value = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+      } else if (!/^\d{2}:\d{2}$/.test(inputEl.value)) {
+        inputEl.value = '23:30';
+      }
+    }
+
     function recordSleepTouch(action) {
       const now = new Date();
       const hh = String(now.getHours()).padStart(2, '0');
@@ -1393,7 +1412,7 @@
         }));
         document.getElementById('log-bedtime').value = timeStr;
         updateSleepTouchStatusUI();
-        showToast(`취침 시작(${timeStr})이 기록되었습니다.`);
+        showToast(`취침(${timeStr})이 기록되었습니다.`);
       } else if (action === 'wakeup') {
         const pendingRaw = safeStorage.getItem(STORAGE_KEYS.SLEEP_PENDING);
         if (pendingRaw) {
@@ -1408,7 +1427,7 @@
           updateSleepTouchStatusUI();
           showToast(`기상 완료! 총 수면시간 ${roundedHours.toFixed(1)}시간으로 자동 계산되었습니다.`);
         } else {
-          showToast(`기상 시각(${timeStr}) 확인. 먼저 취침 시작을 누르거나 수면 시간을 입력하세요.`);
+          showToast(`기상(${timeStr}) 확인. 먼저 취침을 누르거나 수면 시간을 입력하세요.`);
         }
       }
     }
@@ -1418,10 +1437,9 @@
       if (!statusEl) return;
       const pendingRaw = safeStorage.getItem(STORAGE_KEYS.SLEEP_PENDING);
       if (pendingRaw) {
-        const pending = JSON.parse(pendingRaw);
-        statusEl.innerHTML = `<span class="text-sage-600 font-semibold">수면 진행 중 (${pending.bedtimeStr} 취침)</span> · 기상 시 '기상 완료'를 누르세요`;
+        statusEl.innerHTML = `<span class="text-sage-600 font-semibold">수면 중</span> · 기상 시 '기상'을 누르세요`;
       } else {
-        statusEl.textContent = '원터치 버튼 또는 갤럭시 수면 모드 연동으로 자동 계산됩니다';
+        statusEl.textContent = '버튼 터치 또는 갤럭시 연동으로 자동 계산됩니다';
       }
     }
 
@@ -2709,12 +2727,10 @@
           }
         ];
         normalRangeBands = [
-          { yAxisID: 'y', min: 2.0, max: 10.0, color: 'rgba(132, 169, 140, 0.14)', borderColor: 'rgba(101, 142, 112, 0.35)' },
-          { yAxisID: 'y', min: 0.5, max: 2.0, color: 'rgba(217, 119, 6, 0.10)', borderColor: 'rgba(217, 119, 6, 0.30)' }
+          { yAxisID: 'y', min: 0, max: 2.0, color: 'rgba(217, 119, 6, 0.10)', borderColor: 'rgba(217, 119, 6, 0.35)' }
         ];
         legendBadges = [
-          { color: 'bg-sage-200/80', text: '난포기 LH·FSH 정상 음영: 2.0 ~ 10.0 mIU/mL' },
-          { color: 'bg-amber-100', text: 'LH/FSH 정상 비율 음영: 0.5 ~ 2.0' }
+          { color: 'bg-amber-100', text: 'LH/FSH 비율 정상 음영: 2.0 미만' }
         ];
       } else if (metric === 'androgen') {
         datasets = [
@@ -2736,12 +2752,12 @@
           }
         ];
         normalRangeBands = [
-          { yAxisID: 'yLeft', min: 0.08, max: 0.48, color: 'rgba(194, 125, 110, 0.14)', borderColor: 'rgba(194, 125, 110, 0.35)' },
-          { yAxisID: 'yRight', min: 65, max: 380, color: 'rgba(79, 70, 229, 0.08)', borderColor: 'rgba(79, 70, 229, 0.25)' }
+          { yAxisID: 'yLeft', min: 0, max: 0.48, color: 'rgba(194, 125, 110, 0.14)', borderColor: 'rgba(194, 125, 110, 0.35)' },
+          { yAxisID: 'yRight', min: 150, max: 280, color: 'rgba(79, 70, 229, 0.08)', borderColor: 'rgba(79, 70, 229, 0.25)' }
         ];
         legendBadges = [
-          { color: 'bg-rosebeige-200/80', text: '총 테스토스테론 정상 음영: 0.08 ~ 0.48 ng/mL' },
-          { color: 'bg-indigo-100', text: 'DHEA-S 정상 음영: 65.00 ~ 380.00 μg/dL' }
+          { color: 'bg-rosebeige-200/80', text: '총 테스토스테론 정상 음영: 0.48 ng/mL 이하' },
+          { color: 'bg-indigo-100', text: 'DHEA-S 정상 음영: 150 ~ 280 μg/dL' }
         ];
       } else if (metric === 'e2_prog') {
         datasets = [
