@@ -199,9 +199,9 @@
               <div class="flex items-center justify-between gap-2">
                 <div>
                   <span class="text-xs font-bold text-rosebeige-600 block">📸 피부 사진 임상 그레이딩 (IGA / GAGS)</span>
-                  <span class="text-[10px] text-charcoal-600">여러 장 업로드 후 부위를 지정하면 통합 분석합니다</span>
+                  <span id="skin-photo-status" class="text-[10px] text-charcoal-600">여러 장 업로드 후 부위를 지정하면 통합 분석합니다</span>
                 </div>
-                <label class="cursor-pointer shrink-0 px-3 py-1.5 rounded-xl bg-rosebeige-500 hover:bg-rosebeige-600 text-white text-xs font-semibold transition shadow-2xs">
+                <label id="skin-photo-upload-label" class="cursor-pointer shrink-0 px-3 py-1.5 rounded-xl bg-rosebeige-500 hover:bg-rosebeige-600 text-white text-xs font-semibold transition shadow-2xs">
                   + 사진 업로드
                   <input type="file" id="skin-photo-input" accept="image/*" multiple class="hidden" onchange="handleSkinPhotoUpload(event)" />
                 </label>
@@ -1444,114 +1444,328 @@
     }
 
     function toggleAutomationGuide() {
-      document.getElementById('sleep-automation-guide').classList.toggle('hidden');
+      document.getElementById('sleep-automation-guide')?.classList.toggle('hidden');
     }
 
-    function copySleepTriggerUrl(mode) {
-      const baseUrl = window.location.href.split('?')[0];
-      const triggerUrl = `${baseUrl}?sleep=${mode}`;
+    function copySleepTriggerUrl(action) {
+      const baseUrl = window.location.href.split('#')[0].split('?')[0];
+      const triggerUrl = `${baseUrl}?sleep=${action}`;
       const tempInput = document.createElement('input');
       tempInput.value = triggerUrl;
       document.body.appendChild(tempInput);
       tempInput.select();
       document.execCommand('copy');
       document.body.removeChild(tempInput);
-      showToast(`${mode === 'bedtime' ? '취침' : '기상'} 자동화 링크가 복사되었습니다.`);
+      showToast(action === 'bedtime' ? '취침 자동화 링크가 복사되었습니다.' : '기상 자동화 링크가 복사되었습니다.');
     }
 
     function checkSleepAutomationUrlParams() {
       const params = new URLSearchParams(window.location.search);
-      const sleepAction = params.get('sleep');
-      if (sleepAction === 'bedtime' || sleepAction === 'wakeup') {
-        recordSleepTouch(sleepAction);
-        window.history.replaceState({}, document.title, window.location.pathname);
+      const action = params.get('sleep');
+      if (action === 'bedtime' || action === 'wakeup') {
+        recordSleepTouch(action);
+        window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
       }
     }
 
-    // =========================================================
-    // CLINICAL MULTI-PHOTO GRADING ENGINE (IGA 0-4 & GAGS)
-    // =========================================================
-    async function handleSkinPhotoUpload(event) {
-      const files = Array.from(event.target.files || []);
-      if (!files.length) return;
+    function loadResizedImageElement(file) {
+      return new Promise(async (resolve, reject) => {
+        if (typeof createImageBitmap === 'function') {
+          try {
+            const bitmap = await createImageBitmap(file);
+            resolve({
+              source: bitmap,
+              width: bitmap.width,
+              height: bitmap.height,
+              cleanup: () => {
+                if (typeof bitmap.close === 'function') bitmap.close();
+              }
+            });
+            return;
+          } catch (_) {}
+        }
 
-      for (const file of files) {
-        await processSingleSkinPhoto(file);
-      }
-      event.target.value = '';
-      renderSkinPhotosGrid();
-      recalculateCombinedSkinGrade();
+        const objectUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          resolve({
+            source: img,
+            width: img.naturalWidth || img.width,
+            height: img.naturalHeight || img.height,
+            cleanup: () => URL.revokeObjectURL(objectUrl)
+          });
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          reject(new Error('이미지 디코딩 실패'));
+        };
+        img.src = objectUrl;
+      });
     }
 
-    function processSingleSkinPhoto(file) {
-      return new Promise((resolve) => {
+    function readFileAsBase64(file) {
+      return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (e) => {
-          const img = new Image();
-          img.onload = () => {
-            const maxDim = 280;
-            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-            const w = Math.max(40, Math.round(img.width * scale));
-            const h = Math.max(40, Math.round(img.height * scale));
-
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, w, h);
-
-            const imgData = ctx.getImageData(0, 0, w, h).data;
-            let sumRednessRatio = 0;
-            let skinPixelCount = 0;
-            let focalInflamedPixels = 0;
-
-            for (let i = 0; i < imgData.length; i += 4) {
-              const r = imgData[i];
-              const g = imgData[i + 1];
-              const b = imgData[i + 2];
-
-              if (r > 60 && g > 35 && b > 20 && r > g && r > b) {
-                skinPixelCount++;
-                const ei = r / Math.max(1, (g + b) / 2);
-                sumRednessRatio += ei;
-                if (ei > 1.48 && (r - g) > 38) {
-                  focalInflamedPixels++;
-                }
-              }
-            }
-
-            const avgEi = skinPixelCount > 0 ? Number((sumRednessRatio / skinPixelCount).toFixed(2)) : 1.05;
-            const inflamedPct = skinPixelCount > 0 ? (focalInflamedPixels / skinPixelCount) * 100 : 0;
-            const estimatedLesions = Math.min(25, Math.round(inflamedPct * 2.2));
-
-            let estimatedIga = 0;
-            if (estimatedLesions === 0 && avgEi < 1.15) estimatedIga = 0;
-            else if (estimatedLesions <= 2 && avgEi < 1.24) estimatedIga = 1;
-            else if (estimatedLesions <= 6 && avgEi < 1.35) estimatedIga = 2;
-            else if (estimatedLesions <= 12) estimatedIga = 3;
-            else estimatedIga = 4;
-
-            const thumbDataUrl = canvas.toDataURL('image/jpeg', 0.72);
-            currentSkinPhotos.push({
-              id: 'sp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-              dataUrl: thumbDataUrl,
-              area: '턱선/입주변',
-              ei: avgEi,
-              lesions: estimatedLesions,
-              estimatedIga
-            });
-            resolve();
-          };
-          img.src = e.target.result;
+          const dataUrl = e.target.result || '';
+          resolve(dataUrl.split(',')[1] || '');
         };
+        reader.onerror = () => reject(new Error('원본 파일 읽기 실패'));
         reader.readAsDataURL(file);
       });
     }
 
+    async function analyzeSkinWithGeminiVision(analysisBase64, mimeType, availableAreas) {
+      const activeKey = getEffectiveGeminiKey();
+      if (!activeKey) return null;
+
+      const areaOptions = availableAreas.join(', ');
+      const prompt = [
+        "당신은 피부과 여드름 임상 중증도 평가(IGA 0~4 및 GAGS) 전문 분석기입니다.",
+        "첨부된 원본 피부 사진을 정밀 분석하여 다음 JSON 형식으로 반환하세요.",
+        `1) detectedArea: 사진에 촬영된 주된 피부 부위를 반드시 다음 목록 중 하나로 선택: [${areaOptions}]`,
+        "2) estimatedIga: 0(병변 없음), 1(거의 깨끗함/소수 면포), 2(경증/소수 구진·농포), 3(중등도/다수 구진·농포), 4(중증/심한 염증·결절) 중 정수 0~4",
+        "3) lesions: 육안으로 식별되는 면포·구진·농포·결절 총 병변 개수 (정수)",
+        "4) gagsSeverity: 해당 부위의 GAGS 중증도 점수 (0:없음, 1:면포, 2:구진, 3:농포, 4:결절)"
+      ].join(" ");
+
+      const payload = {
+        contents: [{
+          parts: [
+            { text: prompt },
+            { inlineData: { mimeType: mimeType || 'image/jpeg', data: analysisBase64 } }
+          ]
+        }],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              detectedArea: { type: "STRING" },
+              estimatedIga: { type: "INTEGER" },
+              lesions: { type: "INTEGER" },
+              gagsSeverity: { type: "INTEGER" }
+            }
+          }
+        }
+      };
+
+      const candidateModels = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash'];
+      for (const modelName of candidateModels) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(activeKey)}`;
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (res.ok) {
+            const result = await res.json();
+            const txt = result.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (txt) return JSON.parse(txt);
+          }
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    async function handleSkinPhotoUpload(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+
+      const statusEl = document.getElementById('skin-photo-status');
+      const uploadLabel = document.getElementById('skin-photo-upload-label');
+      if (uploadLabel) uploadLabel.classList.add('opacity-50', 'pointer-events-none');
+
+      let successCount = 0;
+      let failCount = 0;
+
+      for (let i = 0; i < files.length; i++) {
+        if (statusEl) {
+          statusEl.textContent = `고화질 분석 중... (${i + 1}/${files.length}장)`;
+        }
+        const ok = await processSingleSkinPhoto(files[i]);
+        if (ok) successCount++;
+        else failCount++;
+      }
+
+      if (uploadLabel) uploadLabel.classList.remove('opacity-50', 'pointer-events-none');
+      if (statusEl) {
+        statusEl.textContent = currentSkinPhotos.length
+          ? `총 ${currentSkinPhotos.length}장 분석 완료 · 부위를 확인/변경할 수 있습니다`
+          : '여러 장 업로드 후 부위를 지정하면 통합 분석합니다';
+      }
+
+      event.target.value = '';
+      renderSkinPhotosGrid();
+      recalculateCombinedSkinGrade();
+
+      if (failCount > 0) {
+        showToast(`${failCount}장의 사진은 지원되지 않는 형식(HEIC 등)이어서 제외되었습니다.`, 'error');
+      } else if (successCount > 0) {
+        showToast(`피부 사진 ${successCount}장 고화질 임상 그레이딩이 완료되었습니다.`);
+      }
+    }
+
+    async function processSingleSkinPhoto(file) {
+      let loaded = null;
+      try {
+        loaded = await loadResizedImageElement(file);
+        const { source, width, height } = loaded;
+
+        // 1) Local 1024px high-res Erythema Index (EI) baseline & offline fallback
+        const analysisMaxDim = 1024;
+        const analysisScale = Math.min(1, analysisMaxDim / Math.max(width, height));
+        const aw = Math.max(60, Math.round(width * analysisScale));
+        const ah = Math.max(60, Math.round(height * analysisScale));
+
+        const analysisCanvas = document.createElement('canvas');
+        analysisCanvas.width = aw;
+        analysisCanvas.height = ah;
+        const aCtx = analysisCanvas.getContext('2d', { willReadFrequently: true });
+        aCtx.drawImage(source, 0, 0, aw, ah);
+
+        const imgData = aCtx.getImageData(0, 0, aw, ah).data;
+        let sumRednessRatio = 0;
+        let skinPixelCount = 0;
+        let focalInflamedPixels = 0;
+
+        for (let i = 0; i < imgData.length; i += 4) {
+          const r = imgData[i];
+          const g = imgData[i + 1];
+          const b = imgData[i + 2];
+
+          if (r > 60 && g > 35 && b > 20 && r > g && r > b) {
+            skinPixelCount++;
+            const ei = r / Math.max(1, (g + b) / 2);
+            sumRednessRatio += ei;
+            if (ei > 1.48 && (r - g) > 38) {
+              focalInflamedPixels++;
+            }
+          }
+        }
+
+        const avgEi = skinPixelCount > 0 ? Number((sumRednessRatio / skinPixelCount).toFixed(2)) : 1.05;
+        const inflamedPct = skinPixelCount > 0 ? (focalInflamedPixels / skinPixelCount) * 100 : 0;
+        let estimatedLesions = Math.min(30, Math.round(inflamedPct * 2.2));
+
+        let estimatedIga = 0;
+        if (estimatedLesions === 0 && avgEi < 1.15) estimatedIga = 0;
+        else if (estimatedLesions <= 2 && avgEi < 1.24) estimatedIga = 1;
+        else if (estimatedLesions <= 6 && avgEi < 1.35) estimatedIga = 2;
+        else if (estimatedLesions <= 12) estimatedIga = 3;
+        else estimatedIga = 4;
+
+        // 2) Gemini AI Vision: send ORIGINAL full-resolution file when API key exists
+        const availableAreas = skinAreasList.filter(a => a !== '없음');
+        if (!availableAreas.includes('코')) availableAreas.push('코');
+
+        let detectedArea = availableAreas[0] || '턱선/입주변';
+        let aiResult = null;
+        if (getEffectiveGeminiKey()) {
+          try {
+            // Gemini inlineData limit is 20MB; use unscaled original file up to 18MB
+            if (file.size <= 18 * 1024 * 1024) {
+              const originalBase64 = await readFileAsBase64(file);
+              aiResult = await analyzeSkinWithGeminiVision(
+                originalBase64,
+                file.type || 'image/jpeg',
+                availableAreas
+              );
+            } else {
+              const fallbackBase64 = analysisCanvas.toDataURL('image/jpeg', 0.92).split(',')[1];
+              aiResult = await analyzeSkinWithGeminiVision(fallbackBase64, 'image/jpeg', availableAreas);
+            }
+          } catch (_) {}
+        }
+
+        if (aiResult) {
+          if (typeof aiResult.estimatedIga === 'number' && !isNaN(aiResult.estimatedIga)) {
+            estimatedIga = Math.max(0, Math.min(4, Math.round(aiResult.estimatedIga)));
+          }
+          if (typeof aiResult.lesions === 'number' && !isNaN(aiResult.lesions)) {
+            estimatedLesions = Math.max(0, Math.min(60, Math.round(aiResult.lesions)));
+          }
+          if (aiResult.detectedArea && availableAreas.includes(aiResult.detectedArea)) {
+            detectedArea = aiResult.detectedArea;
+          }
+        }
+
+        // 3) Lightweight 280px thumbnail for storage & GitHub sync
+        const thumbMaxDim = 280;
+        const thumbScale = Math.min(1, thumbMaxDim / Math.max(width, height));
+        const tw = Math.max(40, Math.round(width * thumbScale));
+        const th = Math.max(40, Math.round(height * thumbScale));
+
+        const thumbCanvas = document.createElement('canvas');
+        thumbCanvas.width = tw;
+        thumbCanvas.height = th;
+        const tCtx = thumbCanvas.getContext('2d');
+        tCtx.drawImage(source, 0, 0, tw, th);
+        const thumbDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.72);
+
+        currentSkinPhotos.push({
+          id: 'sp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          dataUrl: thumbDataUrl,
+          area: detectedArea,
+          ei: avgEi,
+          lesions: estimatedLesions,
+          estimatedIga,
+          aiGraded: Boolean(aiResult)
+        });
+
+        return true;
+      } catch (err) {
+        return false;
+      } finally {
+        if (loaded && typeof loaded.cleanup === 'function') {
+          loaded.cleanup();
+        }
+      }
+    }
+
+    function updateDailyAutoCycleBadge() {
+      const dateVal = document.getElementById('log-date')?.value;
+      const badge = document.getElementById('daily-auto-cycle-badge');
+      if (!badge) return;
+      const info = evaluateRetrogradeCycle(dateVal);
+      badge.innerHTML = `<span>${info.label}</span>`;
+    }
+
+    function renderSkinPhotosGrid() {
+      const box = document.getElementById('skin-photo-analysis-box');
+      const grid = document.getElementById('skin-photos-grid');
+      if (!box || !grid) return;
+
+      if (!currentSkinPhotos.length) {
+        box.classList.add('hidden');
+        grid.innerHTML = '';
+        return;
+      }
+
+      box.classList.remove('hidden');
+      const areaOptions = skinAreasList.filter(a => a !== '없음');
+      if (!areaOptions.includes('코')) areaOptions.push('코');
+
+      grid.innerHTML = currentSkinPhotos.map((p, idx) => `
+        <div class="relative rounded-xl overflow-hidden border border-rosebeige-200 bg-white p-1.5 space-y-1">
+          <div class="relative aspect-square rounded-lg overflow-hidden bg-ivory-100">
+            <img src="${p.dataUrl}" alt="피부 사진 ${idx + 1}" class="w-full h-full object-cover" />
+            <button type="button" onclick="removeSingleSkinPhoto('${p.id}')" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-charcoal-900/75 text-white text-[10px] flex items-center justify-center">✕</button>
+            <span class="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-charcoal-900/75 text-white text-[9px] font-semibold">IGA ${p.estimatedIga}</span>
+          </div>
+          <select onchange="updatePhotoArea('${p.id}', this.value)" class="w-full px-1.5 py-1 rounded-md border border-ivory-300 bg-ivory-50 text-[10px] font-medium">
+            ${areaOptions.map(a => `<option value="${a}" ${p.area === a ? 'selected' : ''}>${a}</option>`).join('')}
+          </select>
+        </div>
+      `).join('');
+    }
+
     function updatePhotoArea(photoId, newArea) {
-      const target = currentSkinPhotos.find(p => p.id === photoId);
-      if (target) {
-        target.area = newArea;
+      const photo = currentSkinPhotos.find(p => p.id === photoId);
+      if (photo) {
+        photo.area = newArea;
         recalculateCombinedSkinGrade();
       }
     }
@@ -1565,37 +1779,9 @@
     function clearSkinPhoto() {
       currentSkinPhotos = [];
       currentClinicalSummary = { iga: 0, gags: 0, ei: null, lesions: 0 };
-      document.getElementById('skin-photo-analysis-box').classList.add('hidden');
-      document.getElementById('skin-photos-grid').innerHTML = '';
-    }
-
-    function renderSkinPhotosGrid() {
-      const box = document.getElementById('skin-photo-analysis-box');
-      const grid = document.getElementById('skin-photos-grid');
-
-      if (!currentSkinPhotos.length) {
-        box.classList.add('hidden');
-        grid.innerHTML = '';
-        return;
-      }
-
-      box.classList.remove('hidden');
-      const areas = skinAreasList.filter(a => a !== '없음');
-      if (!areas.includes('코')) areas.push('코');
-
-      grid.innerHTML = currentSkinPhotos.map(p => `
-        <div class="rounded-xl bg-white border border-rosebeige-200 p-1.5 space-y-1.5 relative">
-          <button type="button" onclick="removeSingleSkinPhoto('${p.id}')" class="absolute top-2 right-2 w-5 h-5 rounded-full bg-charcoal-900/75 text-white text-[10px] flex items-center justify-center hover:bg-rosebeige-600">✕</button>
-          <img src="${p.dataUrl}" alt="피부 촬영본" class="w-full h-24 object-cover rounded-lg" />
-          <select onchange="updatePhotoArea('${p.id}', this.value)" class="w-full px-1.5 py-1 rounded-lg border border-ivory-300 bg-ivory-50 text-[11px] font-medium text-charcoal-800">
-            ${areas.map(a => `<option value="${a}" ${p.area === a ? 'selected' : ''}>${a}</option>`).join('')}
-          </select>
-          <div class="flex justify-between text-[10px] text-charcoal-600 px-0.5">
-            <span>EI ${p.ei}</span>
-            <span>병변 ~${p.lesions}개</span>
-          </div>
-        </div>
-      `).join('');
+      const statusEl = document.getElementById('skin-photo-status');
+      if (statusEl) statusEl.textContent = '여러 장 업로드 후 부위를 지정하면 통합 분석합니다';
+      renderSkinPhotosGrid();
     }
 
     function recalculateCombinedSkinGrade() {
@@ -1604,76 +1790,74 @@
         return;
       }
 
-      const maxIga = Math.max(...currentSkinPhotos.map(p => p.estimatedIga));
-      const avgEi = Number((currentSkinPhotos.reduce((acc, p) => acc + p.ei, 0) / currentSkinPhotos.length).toFixed(2));
-      const totalLesions = currentSkinPhotos.reduce((acc, p) => acc + p.lesions, 0);
+      const maxIga = Math.max(...currentSkinPhotos.map(p => p.estimatedIga ?? 0));
+      const totalLesions = currentSkinPhotos.reduce((sum, p) => sum + (p.lesions ?? 0), 0);
+      const avgEi = Number((currentSkinPhotos.reduce((sum, p) => sum + (p.ei ?? 1.05), 0) / currentSkinPhotos.length).toFixed(2));
 
-      // Reset GAGS regional selectors based on photo regions
-      document.getElementById('gags-forehead').value = '0';
-      document.getElementById('gags-rcheek').value = '0';
-      document.getElementById('gags-lcheek').value = '0';
-      document.getElementById('gags-nose').value = '0';
-      document.getElementById('gags-chin').value = '0';
+      // Map photo areas to GAGS zones
+      const zoneScores = { forehead: 0, rcheek: 0, lcheek: 0, nose: 0, chin: 0 };
+      const checkedAreas = new Set();
 
-      const selectedAreas = new Set();
       currentSkinPhotos.forEach(p => {
-        if (p.estimatedIga > 0) selectedAreas.add(p.area);
-        const sev = String(Math.min(4, p.estimatedIga));
-        if (p.area === '이마/미간') document.getElementById('gags-forehead').value = sev;
-        if (p.area === '볼/광대') {
-          document.getElementById('gags-rcheek').value = sev;
-          document.getElementById('gags-lcheek').value = sev;
-        }
-        if (p.area === '코') document.getElementById('gags-nose').value = sev;
-        if (p.area === '턱선/입주변') document.getElementById('gags-chin').value = sev;
+        const sev = Math.min(4, Math.max(0, p.estimatedIga ?? 0));
+        if (p.area) checkedAreas.add(p.area);
+        if (p.area?.includes('이마')) zoneScores.forehead = Math.max(zoneScores.forehead, sev);
+        else if (p.area?.includes('볼')) {
+          zoneScores.rcheek = Math.max(zoneScores.rcheek, sev);
+          zoneScores.lcheek = Math.max(zoneScores.lcheek, sev);
+        } else if (p.area?.includes('코')) zoneScores.nose = Math.max(zoneScores.nose, sev);
+        else zoneScores.chin = Math.max(zoneScores.chin, sev);
       });
 
-      // Sync major trouble area checkboxes
-      document.querySelectorAll('#skin-areas-group input[type="checkbox"]').forEach(cb => {
-        if (selectedAreas.size === 0) {
-          cb.checked = cb.value === '없음';
-        } else {
-          cb.checked = selectedAreas.has(cb.value);
-        }
-      });
+      document.getElementById('gags-forehead').value = zoneScores.forehead;
+      document.getElementById('gags-rcheek').value = zoneScores.rcheek;
+      document.getElementById('gags-lcheek').value = zoneScores.lcheek;
+      document.getElementById('gags-nose').value = zoneScores.nose;
+      document.getElementById('gags-chin').value = zoneScores.chin;
+
+      if (checkedAreas.size > 0) {
+        renderAreaCheckboxes(Array.from(checkedAreas));
+      }
 
       currentClinicalSummary.iga = maxIga;
       currentClinicalSummary.ei = avgEi;
       currentClinicalSummary.lesions = totalLesions;
-
       recalculateGagsFromZones();
     }
 
     function recalculateGagsFromZones() {
-      const f = Number(document.getElementById('gags-forehead').value) * 2;
-      const rc = Number(document.getElementById('gags-rcheek').value) * 2;
-      const lc = Number(document.getElementById('gags-lcheek').value) * 2;
-      const n = Number(document.getElementById('gags-nose').value) * 1;
-      const c = Number(document.getElementById('gags-chin').value) * 1;
-      const totalGags = f + rc + lc + n + c;
+      const f = Number(document.getElementById('gags-forehead')?.value || 0);
+      const rc = Number(document.getElementById('gags-rcheek')?.value || 0);
+      const lc = Number(document.getElementById('gags-lcheek')?.value || 0);
+      const n = Number(document.getElementById('gags-nose')?.value || 0);
+      const c = Number(document.getElementById('gags-chin')?.value || 0);
+      const gags = f * 2 + rc * 2 + lc * 2 + n * 1 + c * 1;
+      currentClinicalSummary.gags = gags;
 
-      currentClinicalSummary.gags = totalGags;
-      document.getElementById('clinical-iga-badge').textContent = `IGA Grade ${currentClinicalSummary.iga}`;
-      document.getElementById('clinical-gags-badge').textContent = `GAGS ${totalGags}점`;
-      document.getElementById('clinical-metrics-text').textContent =
-        `평균 홍반 지수(EI): ${currentClinicalSummary.ei ?? '-'} · 탐지 병변 합계: ${currentClinicalSummary.lesions}개`;
+      const igaBadge = document.getElementById('clinical-iga-badge');
+      const gagsBadge = document.getElementById('clinical-gags-badge');
+      const metricsText = document.getElementById('clinical-metrics-text');
+
+      if (igaBadge) igaBadge.textContent = `IGA Grade ${currentClinicalSummary.iga}`;
+      if (gagsBadge) gagsBadge.textContent = `GAGS ${gags}점`;
+      if (metricsText) {
+        metricsText.textContent = `홍반 지수(EI): ${currentClinicalSummary.ei ?? '-'} · 탐지 병변 수: ${currentClinicalSummary.lesions}개`;
+      }
     }
 
     // =========================================================
-    // TRIGGER FOODS LIST & CUSTOM EDITOR
+    // FOOD CHECKBOXES & CUSTOM FOOD LIST EDITOR
     // =========================================================
-    function renderFoodCheckboxes(checkedIds = []) {
+    function renderFoodCheckboxes(checkedFoodIds = []) {
       const grid = document.getElementById('unified-foods-grid');
       if (!grid) return;
 
       grid.innerHTML = triggerFoods.map(food => {
-        const isChecked = checkedIds.includes(food.id) ? 'checked' : '';
+        const isChecked = checkedFoodIds.includes(food.id) ? 'checked' : '';
         return `
           <label class="cursor-pointer">
-            <input type="checkbox" name="trigger-food" value="${food.id}" ${isChecked} class="peer hidden" />
-            <span class="inline-block px-2.5 py-1 rounded-lg text-xs border border-ivory-300 bg-white text-charcoal-800 peer-checked:bg-rosebeige-500 peer-checked:text-white peer-checked:border-rosebeige-500 transition">
-              ${food.label}
-            </span>
+            <input type="checkbox" value="${food.id}" ${isChecked} class="peer hidden" />
+            <span class="inline-block px-2.5 py-1 rounded-lg text-xs border border-ivory-300 bg-white text-charcoal-800 peer-checked:bg-sage-500 peer-checked:text-white peer-checked:border-sage-500 transition">${food.label}</span>
           </label>
         `;
       }).join('');
@@ -1683,7 +1867,7 @@
 
     function toggleFoodEditor() {
       const editor = document.getElementById('food-list-editor');
-      editor.classList.toggle('hidden');
+      editor?.classList.toggle('hidden');
       renderFoodEditorTags();
     }
 
@@ -1702,20 +1886,27 @@
       const input = document.getElementById('new-food-label');
       const label = input.value.trim();
       if (!label) return;
+      if (triggerFoods.some(f => f.label === label)) {
+        showToast('이미 등록된 식품입니다.', 'error');
+        return;
+      }
 
-      const currentlyChecked = Array.from(document.querySelectorAll('input[name="trigger-food"]:checked')).map(cb => cb.value);
-      const id = 'food-' + Date.now();
-      triggerFoods.push({ id, label, isIgG4: false });
+      const currentlyChecked = Array.from(document.querySelectorAll('#unified-foods-grid input[type="checkbox"]:checked')).map(cb => cb.value);
+      triggerFoods.push({
+        id: 'food_' + Date.now(),
+        label,
+        isIgG4: false
+      });
+
       safeStorage.setItem(STORAGE_KEYS.FOODS, JSON.stringify(triggerFoods));
-
       input.value = '';
       renderFoodCheckboxes(currentlyChecked);
       if (getGithubSyncConfig()) scheduleGithubAutoPush();
-      showToast(`'${label}' 항목이 식품 리스트에 추가되었습니다.`);
+      showToast(`'${label}' 항목이 추가되었습니다.`);
     }
 
     function removeCustomFoodItem(foodId) {
-      const currentlyChecked = Array.from(document.querySelectorAll('input[name="trigger-food"]:checked'))
+      const currentlyChecked = Array.from(document.querySelectorAll('#unified-foods-grid input[type="checkbox"]:checked'))
         .map(cb => cb.value)
         .filter(id => id !== foodId);
       triggerFoods = triggerFoods.filter(f => f.id !== foodId);
@@ -1725,57 +1916,55 @@
       showToast('식품 항목이 삭제되었습니다.');
     }
 
-    // =========================================================
-    // DAILY LOGGING CRUD & TIMELINE
-    // =========================================================
-    function updateDailyAutoCycleBadge() {
-      const dateStr = document.getElementById('log-date').value;
-      const badge = document.getElementById('daily-auto-cycle-badge');
-      if (!dateStr || !badge) return;
-      const info = evaluateRetrogradeCycle(dateStr);
-      badge.innerHTML = `<span>${info.label}</span>`;
-    }
-
     function toggleCustomExerciseInput() {
-      const type = document.getElementById('log-exercise-type').value;
+      const type = document.getElementById('log-exercise-type')?.value;
       const wrapper = document.getElementById('custom-exercise-wrapper');
+      if (!wrapper) return;
       if (type === '그 외') wrapper.classList.remove('hidden');
       else wrapper.classList.add('hidden');
     }
 
+    // =========================================================
+    // DAILY LOG SAVE / EDIT / DELETE / TIMELINE RENDER
+    // =========================================================
     function saveDailyLog(e) {
       e.preventDefault();
       const date = document.getElementById('log-date').value;
-      const skinAreas = Array.from(document.querySelectorAll('#skin-areas-group input[type="checkbox"]:checked')).map(cb => cb.value);
-      const checkedFoods = Array.from(document.querySelectorAll('input[name="trigger-food"]:checked')).map(cb => cb.value);
+      if (!date) return;
+
+      const selectedAreas = Array.from(document.querySelectorAll('#skin-areas-group input[type="checkbox"]:checked')).map(cb => cb.value);
+      const selectedFoods = Array.from(document.querySelectorAll('#unified-foods-grid input[type="checkbox"]:checked')).map(cb => cb.value);
+
+      const exTypeRaw = document.getElementById('log-exercise-type').value;
+      const exCustom = document.getElementById('log-exercise-custom').value.trim();
+      const exerciseType = exTypeRaw === '그 외' && exCustom ? exCustom : exTypeRaw;
 
       const entry = {
         date,
-        skinAreas: skinAreas.length ? skinAreas : ['없음'],
+        areas: selectedAreas.length ? selectedAreas : ['없음'],
         clinicalGrade: {
-          iga: currentClinicalSummary.iga,
-          gags: currentClinicalSummary.gags,
-          ei: currentClinicalSummary.ei,
-          lesions: currentClinicalSummary.lesions,
-          photos: currentSkinPhotos.map(p => ({
-            id: p.id,
-            dataUrl: p.dataUrl,
-            area: p.area,
-            ei: p.ei,
-            lesions: p.lesions,
-            estimatedIga: p.estimatedIga
-          }))
+          iga: currentClinicalSummary.iga ?? 0,
+          gags: currentClinicalSummary.gags ?? 0,
+          ei: currentClinicalSummary.ei ?? null,
+          lesions: currentClinicalSummary.lesions ?? 0,
+          zones: {
+            forehead: Number(document.getElementById('gags-forehead').value || 0),
+            rcheek: Number(document.getElementById('gags-rcheek').value || 0),
+            lcheek: Number(document.getElementById('gags-lcheek').value || 0),
+            nose: Number(document.getElementById('gags-nose').value || 0),
+            chin: Number(document.getElementById('gags-chin').value || 0)
+          }
         },
+        photos: [...currentSkinPhotos],
         dietType: document.getElementById('log-diet-type').value,
         protein: document.getElementById('log-protein').value,
-        triggerFoods: checkedFoods,
         fasting: document.getElementById('log-fasting').checked,
-        sleepHours: Number(document.getElementById('log-sleep-hours').value) || 0,
+        triggerFoods: selectedFoods,
+        sleepHours: Number(document.getElementById('log-sleep-hours').value || 7.0),
         bedtime: document.getElementById('log-bedtime').value || '23:30',
         sleepQuality: document.getElementById('log-sleep-quality').value,
-        exerciseType: document.getElementById('log-exercise-type').value,
-        exerciseCustom: document.getElementById('log-exercise-custom').value.trim(),
-        exerciseMins: Number(document.getElementById('log-exercise-mins').value) || 0,
+        exerciseType,
+        exerciseMins: Number(document.getElementById('log-exercise-mins').value || 0),
         exerciseIntensity: document.getElementById('log-exercise-intensity').value,
         memo: document.getElementById('log-memo').value.trim()
       };
@@ -1786,146 +1975,254 @@
 
       persistAll();
       renderAll();
-      showToast(`${date} 패턴 & 피부 기록이 저장되었습니다.`);
+      showToast(`${date} 기록이 저장되었습니다.`);
     }
 
-    function editDailyLog(dateStr) {
-      const log = dailyLogs.find(item => item.date === dateStr);
+    function editDailyLog(date) {
+      const log = dailyLogs.find(item => item.date === date);
       if (!log) return;
 
-      document.getElementById('daily-form-title').textContent = `${log.date} 기록 수정`;
       document.getElementById('log-date').value = log.date;
       updateDailyAutoCycleBadge();
 
-      // Restore photos & clinical grading
-      currentSkinPhotos = (log.clinicalGrade?.photos || []).map(p => ({ ...p }));
+      currentSkinPhotos = Array.isArray(log.photos) ? [...log.photos] : [];
       currentClinicalSummary = {
         iga: log.clinicalGrade?.iga ?? 0,
         gags: log.clinicalGrade?.gags ?? 0,
         ei: log.clinicalGrade?.ei ?? null,
         lesions: log.clinicalGrade?.lesions ?? 0
       };
-      renderSkinPhotosGrid();
-      if (currentSkinPhotos.length) {
-        document.getElementById('clinical-iga-badge').textContent = `IGA Grade ${currentClinicalSummary.iga}`;
-        document.getElementById('clinical-gags-badge').textContent = `GAGS ${currentClinicalSummary.gags}점`;
-        document.getElementById('clinical-metrics-text').textContent =
-          `평균 홍반 지수(EI): ${currentClinicalSummary.ei ?? '-'} · 탐지 병변 합계: ${currentClinicalSummary.lesions}개`;
+
+      if (log.clinicalGrade?.zones) {
+        document.getElementById('gags-forehead').value = log.clinicalGrade.zones.forehead ?? 0;
+        document.getElementById('gags-rcheek').value = log.clinicalGrade.zones.rcheek ?? 0;
+        document.getElementById('gags-lcheek').value = log.clinicalGrade.zones.lcheek ?? 0;
+        document.getElementById('gags-nose').value = log.clinicalGrade.zones.nose ?? 0;
+        document.getElementById('gags-chin').value = log.clinicalGrade.zones.chin ?? 0;
       }
 
-      document.querySelectorAll('#skin-areas-group input[type="checkbox"]').forEach(cb => {
-        cb.checked = (log.skinAreas || []).includes(cb.value);
-      });
-      renderAreaCheckboxes(log.skinAreas || ['없음']);
+      renderSkinPhotosGrid();
+      recalculateGagsFromZones();
+      renderAreaCheckboxes(log.areas || ['없음']);
+      renderFoodCheckboxes(log.triggerFoods || []);
 
       document.getElementById('log-diet-type').value = log.dietType || '저혈당/균형식';
       document.getElementById('log-protein').value = log.protein || '충분';
       document.getElementById('log-fasting').checked = Boolean(log.fasting);
-      renderFoodCheckboxes(log.triggerFoods || []);
-
       document.getElementById('log-sleep-hours').value = log.sleepHours ?? 7.0;
       document.getElementById('log-bedtime').value = log.bedtime || '23:30';
-      document.getElementById('log-sleep-quality').value = log.sleepQuality || '보통';
+      document.getElementById('log-sleep-quality').value = log.sleepQuality || '좋음';
 
-      document.getElementById('log-exercise-type').value = log.exerciseType || '휴식';
-      document.getElementById('log-exercise-custom').value = log.exerciseCustom || '';
-      toggleCustomExerciseInput();
+      const standardExercises = ['휴식', '걷기', '러닝', '근력', '필라테스'];
+      if (standardExercises.includes(log.exerciseType)) {
+        document.getElementById('log-exercise-type').value = log.exerciseType;
+        document.getElementById('custom-exercise-wrapper').classList.add('hidden');
+      } else {
+        document.getElementById('log-exercise-type').value = '그 외';
+        document.getElementById('log-exercise-custom').value = log.exerciseType || '';
+        document.getElementById('custom-exercise-wrapper').classList.remove('hidden');
+      }
       document.getElementById('log-exercise-mins').value = log.exerciseMins ?? 0;
       document.getElementById('log-exercise-intensity').value = log.exerciseIntensity || '없음';
       document.getElementById('log-memo').value = log.memo || '';
 
-      document.getElementById('daily-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast(`${date} 기록을 불러왔습니다.`);
     }
 
-    function deleteDailyLog(dateStr) {
-      dailyLogs = dailyLogs.filter(item => item.date !== dateStr);
+    function deleteDailyLog(date) {
+      dailyLogs = dailyLogs.filter(item => item.date !== date);
       persistAll();
       renderAll();
-      showToast(`${dateStr} 기록이 삭제되었습니다.`);
+      showToast(`${date} 기록이 삭제되었습니다.`);
     }
 
     function resetDailyForm() {
       document.getElementById('daily-form').reset();
-      document.getElementById('daily-form-title').textContent = '오늘의 패턴 & 피부 기록';
       document.getElementById('log-date').value = getRelativeDateStr(0);
+      document.getElementById('log-sleep-hours').value = '7.0';
+      document.getElementById('log-bedtime').value = '23:30';
+      document.getElementById('log-sleep-quality').value = '좋음';
       document.getElementById('log-fasting').checked = true;
+      document.getElementById('custom-exercise-wrapper').classList.add('hidden');
       clearSkinPhoto();
       renderAreaCheckboxes(['턱선/입주변']);
       renderFoodCheckboxes([]);
-      toggleCustomExerciseInput();
       updateDailyAutoCycleBadge();
     }
 
     function renderDailyTimeline() {
       const listEl = document.getElementById('daily-logs-list');
       const countEl = document.getElementById('total-logs-count');
+      if (countEl) countEl.textContent = `총 ${dailyLogs.length}일`;
       if (!listEl) return;
 
-      countEl.textContent = `총 ${dailyLogs.length}일`;
       if (!dailyLogs.length) {
         listEl.innerHTML = `
-          <div class="p-8 rounded-2xl border border-dashed border-ivory-300 bg-ivory-50/50 text-center space-y-1.5">
-            <p class="text-sm font-semibold text-charcoal-700">아직 기록된 날짜가 없습니다</p>
-            <p class="text-xs text-charcoal-600">왼쪽 폼에서 첫 기록을 남기거나 상단 '드라이브 불러오기'로 기존 백업을 복원하세요.</p>
+          <div class="p-8 rounded-2xl border border-dashed border-ivory-300 text-center space-y-1">
+            <p class="text-sm font-semibold text-charcoal-700">아직 저장된 일일 기록이 없습니다</p>
+            <p class="text-xs text-charcoal-600">왼쪽 폼에서 오늘의 피부 사진·식단·수면을 기록해 보세요.</p>
           </div>
         `;
         return;
       }
-      const sortedDesc = [...dailyLogs].reverse();
 
+      const sortedDesc = [...dailyLogs].reverse();
       listEl.innerHTML = sortedDesc.map(log => {
+        const cycleInfo = evaluateRetrogradeCycle(log.date);
         const iga = log.clinicalGrade?.iga ?? 0;
         const gags = log.clinicalGrade?.gags ?? 0;
-        const cycleInfo = evaluateRetrogradeCycle(log.date);
-        const foodLabels = (log.triggerFoods || []).map(id => {
-          const found = triggerFoods.find(f => f.id === id);
-          return found ? found.label : id;
-        });
-
-        const igaBadgeClass = iga >= 2
-          ? 'bg-rosebeige-500 text-white'
-          : iga === 1
-            ? 'bg-amber-100 text-amber-800'
-            : 'bg-sage-100 text-sage-600';
-
-        const exerciseLabel = log.exerciseType === '그 외' && log.exerciseCustom
-          ? log.exerciseCustom
-          : log.exerciseType;
+        const foodLabels = (log.triggerFoods || [])
+          .map(id => triggerFoods.find(f => f.id === id)?.label)
+          .filter(Boolean);
 
         return `
-          <div class="p-4 rounded-2xl border border-ivory-200 bg-ivory-50/60 hover:bg-white transition space-y-2">
-            <div class="flex items-start justify-between gap-2">
+          <div class="p-4 rounded-2xl bg-ivory-50 border border-ivory-200 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="text-sm font-bold text-charcoal-900">${log.date}</span>
-                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${igaBadgeClass}">IGA ${iga} (GAGS ${gags})</span>
-                <span class="px-2 py-0.5 rounded-md bg-sage-100/80 text-sage-600 text-[11px] font-medium">${cycleInfo.label}</span>
+                <span class="px-2 py-0.5 rounded-md bg-sage-100 text-sage-600 text-[11px] font-semibold">${cycleInfo.label}</span>
+                <span class="px-2 py-0.5 rounded-md bg-rosebeige-100 text-rosebeige-600 text-[11px] font-bold">IGA ${iga} · GAGS ${gags}</span>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" onclick="editDailyLog('${log.date}')" class="px-2 py-1 rounded-lg bg-ivory-200/80 hover:bg-ivory-300 text-[11px] font-semibold text-charcoal-800">수정</button>
+                <button type="button" onclick="editDailyLog('${log.date}')" class="px-2 py-1 rounded-lg bg-ivory-200 hover:bg-ivory-300 text-[11px] font-semibold text-charcoal-800">수정</button>
                 <button type="button" onclick="deleteDailyLog('${log.date}')" class="px-2 py-1 rounded-lg bg-rosebeige-100 hover:bg-rosebeige-200 text-[11px] font-semibold text-rosebeige-600">삭제</button>
               </div>
             </div>
 
-            <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-charcoal-700">
-              <span>🌙 수면 <strong>${log.sleepHours}h</strong> (${log.bedtime})</span>
-              <span>🥗 ${log.dietType} ${log.fasting ? '· 12h공복✓' : ''}</span>
-              <span>🏃‍♀️ ${exerciseLabel}${log.exerciseMins > 0 ? ` ${log.exerciseMins}분` : ''}</span>
+            <div class="flex flex-wrap gap-1.5 text-[11px] text-charcoal-700">
+              <span class="px-2 py-0.5 rounded bg-white border border-ivory-200">부위: ${(log.areas || []).join(', ')}</span>
+              <span class="px-2 py-0.5 rounded bg-white border border-ivory-200">수면: ${log.sleepHours}h (${log.sleepQuality})</span>
+              <span class="px-2 py-0.5 rounded bg-white border border-ivory-200">공복: ${log.fasting ? '유지' : '미유지'}</span>
+              ${log.exerciseMins > 0 ? `<span class="px-2 py-0.5 rounded bg-white border border-ivory-200">운동: ${log.exerciseType} ${log.exerciseMins}분</span>` : ''}
             </div>
 
             ${foodLabels.length ? `
               <div class="flex flex-wrap gap-1">
-                ${foodLabels.map(lbl => `<span class="px-2 py-0.5 rounded bg-rosebeige-100 text-rosebeige-600 text-[11px] font-medium">${lbl}</span>`).join('')}
+                ${foodLabels.map(lbl => `<span class="px-2 py-0.5 rounded-md bg-sage-100/70 text-sage-600 text-[10px] font-medium">${lbl}</span>`).join('')}
               </div>
             ` : ''}
 
-            ${log.memo ? `<p class="text-xs text-charcoal-600">${log.memo}</p>` : ''}
+            ${log.memo ? `<p class="text-xs text-charcoal-600 bg-white px-2.5 py-1.5 rounded-xl border border-ivory-200">${log.memo}</p>` : ''}
           </div>
         `;
       }).join('');
     }
 
     // =========================================================
-    // PERIOD CYCLES MANAGER
+    // OVERVIEW DASHBOARD RENDER
+    // =========================================================
+    function renderDashboard() {
+      const recent7 = dailyLogs.slice(-7);
+      const skinAvgEl = document.getElementById('kpi-skin-avg');
+      const sleepAvgEl = document.getElementById('kpi-sleep-avg');
+      const dietRateEl = document.getElementById('kpi-diet-rate');
+      const exDaysEl = document.getElementById('kpi-exercise-days');
+
+      if (skinAvgEl) {
+        if (recent7.length) {
+          const avgSkin = recent7.reduce((s, d) => s + (d.clinicalGrade?.iga ?? 0), 0) / recent7.length;
+          const avgSleep = recent7.reduce((s, d) => s + (d.sleepHours ?? 0), 0) / recent7.length;
+          const fastingRate = Math.round((recent7.filter(d => d.fasting).length / recent7.length) * 100);
+          const exDays = recent7.filter(d => (d.exerciseMins ?? 0) > 0 && d.exerciseType !== '휴식').length;
+
+          skinAvgEl.textContent = avgSkin.toFixed(1);
+          sleepAvgEl.textContent = avgSleep.toFixed(1);
+          dietRateEl.textContent = fastingRate;
+          exDaysEl.textContent = exDays;
+        } else {
+          skinAvgEl.textContent = '-';
+          sleepAvgEl.textContent = '-';
+          dietRateEl.textContent = '-';
+          exDaysEl.textContent = '-';
+        }
+      }
+
+      // 14-day Trend Chart
+      const recent14 = dailyLogs.slice(-14);
+      const trendCanvas = document.getElementById('dashboardTrendChart');
+      if (trendCanvas) {
+        const ctx = trendCanvas.getContext('2d');
+        if (dashboardChartInstance) dashboardChartInstance.destroy();
+        dashboardChartInstance = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: recent14.map(d => d.date.slice(5)),
+            datasets: [
+              {
+                label: '피부 IGA (0~4)',
+                data: recent14.map(d => d.clinicalGrade?.iga ?? 0),
+                borderColor: '#C27D6E',
+                backgroundColor: '#C27D6E',
+                yAxisID: 'yLeft',
+                tension: 0.3
+              },
+              {
+                label: '수면 시간 (h)',
+                data: recent14.map(d => d.sleepHours ?? 0),
+                borderColor: '#658E70',
+                backgroundColor: '#658E70',
+                yAxisID: 'yRight',
+                tension: 0.3
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              yLeft: { type: 'linear', position: 'left', beginAtZero: true, max: 4 },
+              yRight: { type: 'linear', position: 'right', beginAtZero: true, max: 14, grid: { drawOnChartArea: false } }
+            }
+          }
+        });
+      }
+
+      // Top 3 Trigger Factors
+      const topTriggersEl = document.getElementById('top-triggers-list');
+      if (topTriggersEl) {
+        const factors = computeCorrelationFactors(1).filter(f => f.count > 0 && f.diff > 0).slice(0, 3);
+        topTriggersEl.innerHTML = factors.length
+          ? factors.map((f, idx) => `
+              <div class="p-3 rounded-xl bg-ivory-50 border border-ivory-200 flex items-center justify-between">
+                <span class="text-xs font-semibold text-charcoal-900">${idx + 1}. ${f.label}</span>
+                <span class="text-xs font-bold text-rosebeige-600">+${f.diff.toFixed(2)} IGA</span>
+              </div>
+            `).join('')
+          : `<p class="text-xs text-charcoal-600">기록이 누적되면 1일 후 트러블 유발 요인 순위가 표시됩니다.</p>`;
+      }
+
+      // Latest Lab Snapshot & Cycle
+      const snapEl = document.getElementById('dashboard-lab-snapshot');
+      if (snapEl) {
+        const latestLab = labResults[labResults.length - 1];
+        const todayCycle = evaluateRetrogradeCycle(getRelativeDateStr(0));
+        const ratio = (latestLab?.lh && latestLab?.fsh) ? (latestLab.lh / latestLab.fsh).toFixed(2) : '-';
+        const homa = (latestLab?.fastingGlucose && latestLab?.fastingInsulin)
+          ? ((latestLab.fastingGlucose * latestLab.fastingInsulin) / 405).toFixed(2)
+          : '-';
+
+        const cards = [
+          { title: '현재 주기', val: todayCycle.label },
+          { title: '최근 검사일', val: latestLab?.date || '-' },
+          { title: 'LH / FSH', val: ratio },
+          { title: '총 테스토스테론', val: latestLab?.totalTestosterone ?? '-' },
+          { title: 'DHEA-S', val: latestLab?.dheas != null ? Number(latestLab.dheas).toFixed(2) : '-' },
+          { title: 'E2 / P', val: latestLab ? `${latestLab.e2 ?? '-'} / ${latestLab.progesterone ?? '-'}` : '-' },
+          { title: 'HOMA-IR', val: homa }
+        ];
+
+        snapEl.innerHTML = cards.map(c => `
+          <div class="p-2.5 rounded-xl bg-ivory-50 border border-ivory-200">
+            <span class="text-[10px] text-charcoal-600 block">${c.title}</span>
+            <span class="text-xs font-bold text-charcoal-900 mt-0.5 block truncate">${c.val}</span>
+          </div>
+        `).join('');
+      }
+    }
+
+    // =========================================================
+    // PERIOD CYCLES MANAGEMENT
     // =========================================================
     function addPeriodCycle(e) {
       e.preventDefault();
@@ -1933,22 +2230,26 @@
       const end = document.getElementById('period-end-input').value;
       if (!start || !end) return;
       if (end < start) {
-        showToast('생리 끝난 날은 시작한 날 이후여야 합니다.', 'error');
+        showToast('생리 종료일은 시작일 이후여야 합니다.', 'error');
         return;
       }
 
-      periodCycles.push({ id: 'p-' + Date.now(), start, end });
+      periodCycles.push({
+        id: 'pc-' + Date.now(),
+        start,
+        end
+      });
       persistAll();
       document.getElementById('period-start-input').value = '';
       document.getElementById('period-end-input').value = '';
       updateDailyAutoCycleBadge();
       updateLabCycleDayPreview();
       renderAll();
-      showToast('생리 기간이 등록되어 전체 주기가 역산 업데이트되었습니다.');
+      showToast('생리 기간이 등록되어 전체 주기가 재계산되었습니다.');
     }
 
     function deletePeriodCycle(id) {
-      periodCycles = periodCycles.filter(p => p.id !== id);
+      periodCycles = periodCycles.filter(c => c.id !== id);
       persistAll();
       updateDailyAutoCycleBadge();
       updateLabCycleDayPreview();
@@ -1959,138 +2260,24 @@
     function renderPeriodCyclesList() {
       const container = document.getElementById('period-cycles-list');
       if (!container) return;
+
       if (!periodCycles.length) {
-        container.innerHTML = `<span class="text-xs text-charcoal-600">등록된 생리 기간이 없습니다. 위에서 기간을 추가해주세요.</span>`;
+        container.innerHTML = `<span class="text-xs text-charcoal-600">등록된 생리 기간이 없습니다.</span>`;
         return;
       }
+
       const sortedDesc = [...periodCycles].reverse();
-      container.innerHTML = sortedDesc.map(p => {
-        const duration = diffDays(p.start, p.end) + 1;
+      container.innerHTML = sortedDesc.map((c, idx) => {
+        const duration = diffDays(c.start, c.end) + 1;
+        const prevCycle = sortedDesc[idx + 1];
+        const cycleLenText = prevCycle ? ` · 주기 ${diffDays(prevCycle.start, c.start)}일` : '';
         return `
-          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rosebeige-100/80 border border-rosebeige-200 text-xs text-charcoal-800">
-            <span class="font-semibold text-rosebeige-600">${p.start} ~ ${p.end}</span>
-            <span class="text-[11px] text-charcoal-600">(${duration}일간)</span>
-            <button type="button" onclick="deletePeriodCycle('${p.id}')" class="text-charcoal-600 hover:text-rosebeige-600 font-bold ml-1">✕</button>
-          </div>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rosebeige-100/80 border border-rosebeige-200 text-xs text-charcoal-800 font-medium">
+            <span>${c.start} ~ ${c.end} (${duration}일간${cycleLenText})</span>
+            <button type="button" onclick="deletePeriodCycle('${c.id}')" class="text-rosebeige-600 hover:text-charcoal-900 font-bold ml-1">✕</button>
+          </span>
         `;
       }).join('');
-    }
-
-    // =========================================================
-    // DASHBOARD & ANALYTICS RENDERING
-    // =========================================================
-    function renderDashboard() {
-      const recent7 = dailyLogs.slice(-7);
-      if (recent7.length) {
-        const avgIga = (recent7.reduce((s, d) => s + (d.clinicalGrade?.iga ?? 0), 0) / recent7.length).toFixed(1);
-        const avgSleep = (recent7.reduce((s, d) => s + (d.sleepHours || 0), 0) / recent7.length).toFixed(1);
-        const fastingRate = Math.round((recent7.filter(d => d.fasting).length / recent7.length) * 100);
-        const exerciseDays = recent7.filter(d => d.exerciseType !== '휴식' && d.exerciseMins > 0).length;
-
-        document.getElementById('kpi-skin-avg').textContent = avgIga;
-        document.getElementById('kpi-sleep-avg').textContent = avgSleep;
-        document.getElementById('kpi-diet-rate').textContent = fastingRate;
-        document.getElementById('kpi-exercise-days').textContent = exerciseDays;
-      } else {
-        document.getElementById('kpi-skin-avg').textContent = '-';
-        document.getElementById('kpi-sleep-avg').textContent = '-';
-        document.getElementById('kpi-diet-rate').textContent = '-';
-        document.getElementById('kpi-exercise-days').textContent = '-';
-      }
-
-      // Render 14-day Trend Chart
-      const recent14 = dailyLogs.slice(-14);
-      const ctx = document.getElementById('dashboardTrendChart')?.getContext('2d');
-      if (ctx) {
-        if (dashboardChartInstance) dashboardChartInstance.destroy();
-        dashboardChartInstance = new Chart(ctx, {
-          type: 'line',
-          data: {
-            labels: recent14.map(d => d.date.slice(5)),
-            datasets: [
-              {
-                label: '피부 IGA 등급 (0~4)',
-                data: recent14.map(d => d.clinicalGrade?.iga ?? 0),
-                borderColor: '#C27D6E',
-                backgroundColor: 'rgba(194, 125, 110, 0.15)',
-                yAxisID: 'ySkin',
-                tension: 0.35,
-                fill: true
-              },
-              {
-                label: '수면 시간 (h)',
-                data: recent14.map(d => d.sleepHours),
-                borderColor: '#658E70',
-                backgroundColor: '#658E70',
-                yAxisID: 'ySleep',
-                tension: 0.35
-              }
-            ]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-              ySkin: { type: 'linear', position: 'left', min: 0, max: 4, ticks: { stepSize: 1 } },
-              ySleep: { type: 'linear', position: 'right', min: 4, max: 10, grid: { drawOnChartArea: false } }
-            }
-          }
-        });
-      }
-
-      // Top Triggers List (using 1-day lag default)
-      const factors = computeCorrelationFactors(1);
-      const top3 = factors.filter(f => f.count > 0).slice(0, 3);
-      const triggersEl = document.getElementById('top-triggers-list');
-      if (triggersEl) {
-        triggersEl.innerHTML = top3.length
-          ? top3.map(item => `
-              <div class="p-3 rounded-xl bg-ivory-50 border border-ivory-200 flex items-center justify-between gap-2">
-                <div>
-                  <span class="text-xs font-bold text-charcoal-900 block">${item.label}</span>
-                  <span class="text-[11px] text-charcoal-600">발생 ${item.count}회 · 평균 IGA ${item.withAvg.toFixed(2)}</span>
-                </div>
-                <span class="px-2 py-1 rounded-lg text-xs font-bold ${item.diff > 0 ? 'bg-rosebeige-100 text-rosebeige-600' : 'bg-sage-100 text-sage-600'}">
-                  ${item.diff > 0 ? '+' : ''}${item.diff.toFixed(2)}
-                </span>
-              </div>
-            `).join('')
-          : `<p class="text-xs text-charcoal-600">기록이 더 쌓이면 핵심 요인이 자동 도출됩니다.</p>`;
-      }
-
-      // Latest Lab Snapshot
-      const snapEl = document.getElementById('dashboard-lab-snapshot');
-      if (snapEl) {
-        const latestLab = labResults[labResults.length - 1];
-        const todayCycle = evaluateRetrogradeCycle(getRelativeDateStr(0));
-        if (latestLab) {
-          const ratio = (latestLab.lh && latestLab.fsh) ? (latestLab.lh / latestLab.fsh).toFixed(2) : '-';
-          const homa = (latestLab.fastingGlucose && latestLab.fastingInsulin)
-            ? ((latestLab.fastingGlucose * latestLab.fastingInsulin) / 405).toFixed(2)
-            : '-';
-          const cards = [
-            { name: '현재 주기', val: todayCycle.phase },
-            { name: 'LH / FSH', val: `${latestLab.lh ?? '-'}/${latestLab.fsh ?? '-'} (${ratio})` },
-            { name: 'AMH', val: latestLab.amh ?? '-' },
-            { name: 'E2 / P', val: `${latestLab.e2 ?? '-'} / ${latestLab.progesterone ?? '-'}` },
-            { name: '총 T (ng/mL)', val: latestLab.totalTestosterone ?? '-' },
-            { name: 'DHEA-S', val: latestLab.dheas != null ? Number(latestLab.dheas).toFixed(2) : '-' },
-            { name: 'HOMA-IR', val: homa }
-          ];
-          snapEl.innerHTML = cards.map(c => `
-            <div class="p-3 rounded-xl bg-ivory-50 border border-ivory-200">
-              <span class="text-[11px] text-charcoal-600 block">${c.name}</span>
-              <span class="text-xs font-bold text-charcoal-900 mt-0.5 block">${c.val}</span>
-            </div>
-          `).join('');
-        } else {
-          snapEl.innerHTML = `
-            <div class="col-span-full p-4 rounded-xl bg-ivory-50 border border-dashed border-ivory-300 text-xs text-charcoal-600 text-center">
-              등록된 혈액검사 기록이 없습니다. '혈액검사 · 생리주기' 탭에서 검사 결과지와 생리 기간을 등록해보세요.
-            </div>
-          `;
-        }
-      }
     }
 
     function setLagDays(days) {
